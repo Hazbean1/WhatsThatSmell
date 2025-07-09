@@ -12,6 +12,13 @@ class GameManager: ObservableObject {
     @Published var firstName: String = ""
     @Published var lastName: String = ""
     @Published var branding: Branding = .attractionSource
+    @Published var rideLogos: [RideLogo] = []
+
+    init() {
+        if rideLogos.isEmpty {
+            rideLogos = GameSetupView.defaultRideLogos
+        }
+    }
 
     func startGame() {
         // Add any setup logic for starting the game

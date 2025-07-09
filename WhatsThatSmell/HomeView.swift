@@ -13,14 +13,6 @@ struct HomeView: View {
     @State private var logoRotation: Angle = .degrees(0)
     @State private var gameLogoCenterY: CGFloat = 0
 
-    @State private var rideLogos: [RideLogo] = [
-        RideLogo(imageName: "altonmanor-logo", name: "Alton Manor", showName: false),
-        RideLogo(imageName: "gangsta-logo", name: "Gangsta", showName: false),
-        RideLogo(imageName: "hex-logo", name: "Hex", showName: false),
-        RideLogo(imageName: "splash-logo", name: "Splash", showName: false),
-        RideLogo(imageName: "wickerman-logo", name: "Wicker Man", showName: false)
-    ]
-
     private let correctPIN = "1234"
 
     var body: some View {
@@ -47,18 +39,18 @@ struct HomeView: View {
                                 let logoSize = min(geo.size.width, geo.size.height) / 7
                                 let speed = 0.03
 
-                                ForEach(Array(rideLogos.enumerated()), id: \.offset) { index, rideLogo in
-                                    let baseAngle = Double(index) / Double(rideLogos.count) * 360
+                                ForEach(Array(gameManager.rideLogos.enumerated()), id: \.offset) { index, rideLogo in
+                                    let baseAngle = Double(index) / Double(gameManager.rideLogos.count) * 360
                                     let totalAngle = baseAngle + (time * speed * 360)
                                     let angleInRadians = Angle.degrees(totalAngle).radians
                                     let x = center.x + radius * CGFloat(cos(angleInRadians))
                                     let y = center.y + radius * CGFloat(sin(angleInRadians))
 
-                                    Image(rideLogo.imageName)
+                                    rideLogo.displayedImage
                                         .resizable()
                                         .scaledToFit()
                                         .frame(width: logoSize, height: logoSize)
-                                        .background(Circle().fill(Color.blue.opacity(0.3)))
+                                        .background(Circle().fill(rideLogo.backgroundColor.opacity(0.3)))
                                         .opacity(0.5)
                                         .position(x: x, y: y)
                                 }
@@ -263,3 +255,4 @@ struct GameLogoCenterKey: PreferenceKey {
         value = nextValue()
     }
 }
+

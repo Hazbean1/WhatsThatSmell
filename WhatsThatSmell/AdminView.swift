@@ -16,9 +16,9 @@ enum AdminSection: String, CaseIterable, Identifiable {
 
 struct AdminView: View {
     @Binding var branding: Branding
+    @EnvironmentObject var gameManager: GameManager
     @State private var selection: AdminSection?
     @State private var scentBoxes: [ScentBox] = []
-    @State private var rideLogos: [RideLogo] = []
     @State private var players: [Player] = []
     @State private var winners: [Winner] = []
     @State private var timerEnabled: Bool = true
@@ -94,7 +94,7 @@ struct AdminView: View {
                 Group {
                     switch selection {
                     case .gameSetup:
-                        GameSetupView(scentBoxes: $scentBoxes, rideLogos: $rideLogos)
+                        GameSetupView(scentBoxes: $scentBoxes, rideLogos: $gameManager.rideLogos)
                     case .players:
                         PlayersView(players: $players)
                     case .winners:

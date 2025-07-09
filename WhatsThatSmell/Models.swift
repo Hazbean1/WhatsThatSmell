@@ -9,8 +9,26 @@ enum Branding: String, CaseIterable, Identifiable {
 struct RideLogo: Identifiable, Hashable {
     let id = UUID()
     var imageName: String
+    var customImageData: Data? = nil
     var name: String
     var showName: Bool
+    var backgroundColor: Color = .blue
+
+    init(imageName: String, name: String, showName: Bool, backgroundColor: Color = .blue, customImageData: Data? = nil) {
+        self.imageName = imageName
+        self.name = name
+        self.showName = showName
+        self.backgroundColor = backgroundColor
+        self.customImageData = customImageData
+    }
+
+    var displayedImage: Image {
+        if let data = customImageData, let uiImage = UIImage(data: data) {
+            return Image(uiImage: uiImage)
+        } else {
+            return Image(imageName)
+        }
+    }
 }
 
 struct ScentBox: Identifiable, Hashable {
