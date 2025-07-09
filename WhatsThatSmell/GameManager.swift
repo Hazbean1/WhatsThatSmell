@@ -1,0 +1,20 @@
+import SwiftUI
+import Combine
+
+class GameManager: ObservableObject {
+    enum ViewState {
+        case home
+        case admin
+        case game
+    }
+
+    @Published var currentView: ViewState = .home
+    @Published var firstName: String = ""
+    @Published var lastName: String = ""
+
+    func startGame() {
+        // Add any setup logic for starting the game
+        print("Game started for \(firstName) \(lastName)")
+        currentView = .game
+    }
+}

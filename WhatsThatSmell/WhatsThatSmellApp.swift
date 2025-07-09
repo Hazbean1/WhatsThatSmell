@@ -1,0 +1,13 @@
+import SwiftUI
+
+@main
+struct WhatsThatSmellApp: App {
+    @StateObject private var gameManager = GameManager()
+
+    var body: some Scene {
+        WindowGroup {
+            HomeView()
+                .environmentObject(gameManager)
+        }
+    }
+}
