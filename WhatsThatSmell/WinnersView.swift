@@ -18,7 +18,7 @@ struct WinnersView: View {
                 let topScore = players.map { $0.score }.max() ?? 0
                 let topPlayers = players.filter { $0.score == topScore }
                 if let winner = topPlayers.randomElement() {
-                    winners.append(Winner(player: winner))
+                    winners.append(Winner(id: UUID(), player: winner))
                 }
             }
             .padding(.vertical)

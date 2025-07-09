@@ -1,6 +1,12 @@
 import SwiftUI
 
-
+fileprivate extension CodableColor {
+    static let yellow = CodableColor(UIColor(.yellow))
+    static let red = CodableColor(UIColor(.red))
+    static let green = CodableColor(UIColor(.green))
+    static let orange = CodableColor(UIColor(.orange))
+    static let purple = CodableColor(UIColor(.purple))
+}
 
 enum AdminSection: String, CaseIterable, Identifiable {
     case gameSetup = "Game Setup"
@@ -11,8 +17,6 @@ enum AdminSection: String, CaseIterable, Identifiable {
     case options = "Options"
     var id: String { rawValue }
 }
-
-
 
 struct AdminView: View {
     @Binding var branding: Branding
@@ -71,7 +75,7 @@ struct AdminView: View {
                     if useCompact {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 12) {
-                                ForEach(AdminSection.allCases) { section in
+                                ForEach(AdminSection.allCases, id: \.self) { section in
                                     sectionButton(for: section, isSelected: selection == section, iconSize: iconSize, textSize: textSize, buttonSize: buttonSize)
                                 }
                             }
@@ -80,7 +84,7 @@ struct AdminView: View {
                         .frame(height: buttonSize.height + 16)
                     } else {
                         HStack {
-                            ForEach(AdminSection.allCases) { section in
+                            ForEach(AdminSection.allCases, id: \.self) { section in
                                 sectionButton(for: section, isSelected: selection == section, iconSize: iconSize, textSize: textSize, buttonSize: buttonSize)
                             }
                         }
@@ -102,7 +106,7 @@ struct AdminView: View {
                     case .statistics:
                         StatisticsView(scentBoxes: $scentBoxes, players: $players)
                     case .data:
-                        DataView()
+                        DataView(gameManager: gameManager)
                     case .options:
                         OptionsView(timerEnabled: $timerEnabled, timerDuration: $timerDuration, gameMode: $gameMode, adminPIN: $adminPIN, branding: $branding)
                     case .none:

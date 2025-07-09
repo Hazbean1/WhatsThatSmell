@@ -1,28 +1,150 @@
-import SwiftUI
+import Foundation
 import Combine
+import UIKit
+
+struct Player: Identifiable, Codable, Equatable {
+    let id: UUID
+    var firstName: String
+    var lastName: String
+    var score: Int
+}
+
+struct RideLogo: Identifiable, Codable, Equatable, Hashable {
+    let id: UUID
+    var imageName: String
+    var customImageData: Data? = nil
+    var name: String
+    var showName: Bool
+    var backgroundColor: CodableColor
+    
+    static func defaultRideLogos() -> [RideLogo] {
+        return [
+            RideLogo(id: UUID(), imageName: "altonmanor-logo", name: "The Curse at Alton Manor", showName: false, backgroundColor: CodableColor(.purple)),
+            RideLogo(id: UUID(), imageName: "gangsta-logo", name: "Gangsta Granny", showName: false, backgroundColor: CodableColor(.yellow)),
+            RideLogo(id: UUID(), imageName: "hex-logo", name: "Hex", showName: false, backgroundColor: CodableColor(.green)),
+            RideLogo(id: UUID(), imageName: "splash-logo", name: "Splash Landings Hotel", showName: false, backgroundColor: CodableColor(.orange)),
+            RideLogo(id: UUID(), imageName: "wickerman-logo", name: "Wicker Man", showName: false, backgroundColor: CodableColor(.red))
+        ]
+    }
+}
+
+struct ScentBox: Identifiable, Codable, Equatable {
+    let id: UUID
+    var label: String
+    var correctRide: RideLogo?
+}
+
+struct Winner: Identifiable, Codable, Equatable {
+    let id: UUID
+    let player: Player
+}
+
+struct GameSetup: Codable {
+    var scentBoxes: [ScentBox]
+    var rideLogos: [RideLogo]
+    var winners: [Winner]
+}
+
+struct CodableColor: Codable, Equatable, Hashable {
+    var red: Double
+    var green: Double
+    var blue: Double
+    var opacity: Double
+    
+    init(_ color: UIColor) {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        color.getRed(&r, green: &g, blue: &b, alpha: &a)
+        red = Double(r)
+        green = Double(g)
+        blue = Double(b)
+        opacity = Double(a)
+    }
+    
+    var color: UIColor {
+        UIColor(red: CGFloat(red), green: CGFloat(green), blue: CGFloat(blue), alpha: CGFloat(opacity))
+    }
+}
+
+enum Branding: String, CaseIterable, Codable, Equatable {
+    case attractionSource = "Attraction Source"
+    case towerstimes = "TowersTimes"
+}
+
+enum CurrentView: String, Codable {
+    case home
+    case admin
+}
 
 class GameManager: ObservableObject {
-    enum ViewState {
-        case home
-        case admin
-        case game
-    }
-
-    @Published var currentView: ViewState = .home
+    
+    @Published var currentView: CurrentView = .home
+    @Published var branding: Branding = .attractionSource
+    @Published var scentBoxes: [ScentBox] = []
+    @Published var rideLogos: [RideLogo] = []
+    @Published var winners: [Winner] = []
     @Published var firstName: String = ""
     @Published var lastName: String = ""
-    @Published var branding: Branding = .attractionSource
-    @Published var rideLogos: [RideLogo] = []
-
+    @Published var lastSaveDate: Date?
+    
+    private var cancellables = Set<AnyCancellable>()
+    
     init() {
+        loadGameSetup()
         if rideLogos.isEmpty {
-            rideLogos = GameSetupView.defaultRideLogos
+            // Assuming defaultRideLogos() is a static method on RideLogo or provide fallback here
+            rideLogos = RideLogo.defaultRideLogos()
+        }
+        setupObservers()
+    }
+    
+    private func setupObservers() {
+        $scentBoxes
+            .dropFirst()
+            .sink { [weak self] (newValue: [ScentBox]) in
+                self?.saveGameSetup()
+            }
+            .store(in: &cancellables)
+        
+        $rideLogos
+            .dropFirst()
+            .sink { [weak self] (newValue: [RideLogo]) in
+                self?.saveGameSetup()
+            }
+            .store(in: &cancellables)
+        
+        $winners
+            .dropFirst()
+            .sink { [weak self] (newValue: [Winner]) in
+                self?.saveGameSetup()
+            }
+            .store(in: &cancellables)
+    }
+    
+    func saveGameSetup() {
+        let setup = GameSetup(scentBoxes: scentBoxes, rideLogos: rideLogos, winners: winners)
+        do {
+            let data = try JSONEncoder().encode(setup)
+            UserDefaults.standard.set(data, forKey: "gameSetup")
+            DispatchQueue.main.async {
+                self.lastSaveDate = Date()
+            }
+        } catch {
+            print("Failed to save game setup: \(error)")
         }
     }
-
-    func startGame() {
-        // Add any setup logic for starting the game
-        print("Game started for \(firstName) \(lastName)")
-        currentView = .game
+    
+    private func loadGameSetup() {
+        guard let data = UserDefaults.standard.data(forKey: "gameSetup") else {
+            return
+        }
+        do {
+            let setup = try JSONDecoder().decode(GameSetup.self, from: data)
+            scentBoxes = setup.scentBoxes
+            rideLogos = setup.rideLogos
+            winners = setup.winners
+            // lastSaveDate is not part of GameSetup anymore, so do not set here
+        } catch {
+            print("Failed to load game setup: \(error)")
+        }
     }
 }

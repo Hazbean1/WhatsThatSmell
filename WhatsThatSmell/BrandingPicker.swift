@@ -1,4 +1,5 @@
 import SwiftUI
+import Foundation
 
 struct BrandingPicker: View {
     @Binding var branding: Branding
@@ -8,7 +9,7 @@ struct BrandingPicker: View {
                 .font(.title)
                 .padding()
             Picker("Branding", selection: $branding) {
-                ForEach(Branding.allCases) { brand in
+                ForEach(Branding.allCases, id: \.self) { brand in
                     Text(brand.rawValue).tag(brand)
                 }
             }

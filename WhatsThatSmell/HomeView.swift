@@ -13,12 +13,113 @@ struct HomeView: View {
     @State private var logoRotation: Angle = .degrees(0)
     @State private var gameLogoCenterY: CGFloat = 0
 
+    @State private var firstName: String = ""
+    @State private var lastName: String = ""
+
     private let correctPIN = "1234"
 
+    private var floatingLogos: some View {
+        TimelineView(.animation) { (timeline: TimelineViewDefaultContext) in
+            let time = timeline.date.timeIntervalSinceReferenceDate
+            GeometryReader { geo in
+                let center = CGPoint(
+                    x: geo.size.width / 2,
+                    y: geo.size.height / 2
+                )
+                let radius = min(geo.size.width, geo.size.height) / 3.2
+                let logoSize = min(geo.size.width, geo.size.height) / 7
+                let speed = 0.03
+
+                let floatingRideLogos = gameManager.rideLogos.enumerated().map { (index, rideLogo) -> AnyView in
+                    let baseAngle = Double(index) / Double(gameManager.rideLogos.count) * 360
+                    let totalAngle = baseAngle + (time * speed * 360)
+                    let angleInRadians = Angle.degrees(totalAngle).radians
+                    let x = center.x + radius * CGFloat(cos(angleInRadians))
+                    let y = center.y + radius * CGFloat(sin(angleInRadians))
+
+                    return AnyView(
+                        rideLogo.displayedImage
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: logoSize, height: logoSize)
+                            .background(Circle().fill(Color(rideLogo.backgroundColor.color).opacity(0.3)))
+                            .opacity(0.5)
+                            .position(x: x, y: y)
+                    )
+                }
+
+                ZStack {
+                    ForEach(Array(floatingRideLogos.enumerated()), id: \.offset) { idx, logo in
+                        logo
+                    }
+                }
+            }
+        }
+    }
+
+    private var pinOverlay: some View {
+        ZStack {
+            Color.black.opacity(0.5)
+                .ignoresSafeArea()
+                .onTapGesture {
+                    withAnimation {
+                        showPINOverlay = false
+                        pinError = false
+                        enteredPIN = ""
+                    }
+                }
+
+            VStack(spacing: 24) {
+                Text("Enter Admin PIN")
+                    .font(.title2)
+                    .foregroundColor(.white)
+
+                HStack(spacing: 12) {
+                    ForEach(0..<4) { i in
+                        Circle()
+                            .fill(i < enteredPIN.count ? Color.white : Color.gray.opacity(0.3))
+                            .frame(width: 16, height: 16)
+                    }
+                }
+                .scaleEffect(animateError ? 1.2 : 1.0)
+                .animation(.default, value: animateError)
+
+                VStack(spacing: 12) {
+                    ForEach([["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["←", "0", "OK"]], id: \.self) { row in
+                        HStack(spacing: 16) {
+                            ForEach(row, id: \.self) { key in
+                                Button(action: {
+                                    handleKeyTap(key)
+                                }) {
+                                    Text(key)
+                                        .font(.title2)
+                                        .frame(width: 60, height: 60)
+                                        .background(.ultraThinMaterial)
+                                        .clipShape(Circle())
+                                        .foregroundColor(.white)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if pinError {
+                    Text("Incorrect PIN")
+                        .foregroundColor(.red)
+                        .transition(.opacity)
+                }
+            }
+            .padding()
+            .background(Material.ultraThin)
+            .cornerRadius(20)
+            .frame(maxWidth: 320)
+        }
+    }
+
     var body: some View {
-        if gameManager.currentView == .admin {
+        if gameManager.currentView == CurrentView.admin {
             AdminView(branding: $gameManager.branding) {
-                gameManager.currentView = .home
+                gameManager.currentView = CurrentView.home
             }
             .environmentObject(gameManager)
         } else {
@@ -26,38 +127,7 @@ struct HomeView: View {
                 GlassBackground()
 
                 // Floating ride logos around game logo
-                ZStack {
-                    TimelineView(.animation) { (timeline: TimelineViewDefaultContext) in
-                        let time = timeline.date.timeIntervalSinceReferenceDate
-                        GeometryReader { geo in
-                            ZStack {
-                                let center = CGPoint(
-                                    x: geo.size.width / 2,
-                                    y: geo.size.height / 2
-                                )
-                                let radius = min(geo.size.width, geo.size.height) / 3.2
-                                let logoSize = min(geo.size.width, geo.size.height) / 7
-                                let speed = 0.03
-
-                                ForEach(Array(gameManager.rideLogos.enumerated()), id: \.offset) { index, rideLogo in
-                                    let baseAngle = Double(index) / Double(gameManager.rideLogos.count) * 360
-                                    let totalAngle = baseAngle + (time * speed * 360)
-                                    let angleInRadians = Angle.degrees(totalAngle).radians
-                                    let x = center.x + radius * CGFloat(cos(angleInRadians))
-                                    let y = center.y + radius * CGFloat(sin(angleInRadians))
-
-                                    rideLogo.displayedImage
-                                        .resizable()
-                                        .scaledToFit()
-                                        .frame(width: logoSize, height: logoSize)
-                                        .background(Circle().fill(rideLogo.backgroundColor.opacity(0.3)))
-                                        .opacity(0.5)
-                                        .position(x: x, y: y)
-                                }
-                            }
-                        }
-                    }
-                }
+                floatingLogos
 
                 VStack(spacing: 32) {
                     // Top-right AS logo
@@ -98,16 +168,17 @@ struct HomeView: View {
 
                     // Entry form
                     VStack(spacing: 16) {
-                        TextField("First Name", text: $gameManager.firstName)
+                        TextField("First Name", text: $firstName)
                             .textFieldStyle(.roundedBorder)
                             .padding(.horizontal)
 
-                        TextField("Last Name", text: $gameManager.lastName)
+                        TextField("Last Name", text: $lastName)
                             .textFieldStyle(.roundedBorder)
                             .padding(.horizontal)
 
                         Button(action: {
-                            gameManager.startGame()
+                            gameManager.firstName = firstName
+                            gameManager.lastName = lastName
                         }) {
                             Text("Start Game")
                                 .font(.headline)
@@ -127,62 +198,7 @@ struct HomeView: View {
 
                 // PIN Overlay
                 if showPINOverlay {
-                    ZStack {
-                        Color.black.opacity(0.5)
-                            .ignoresSafeArea()
-                            .onTapGesture {
-                                withAnimation {
-                                    showPINOverlay = false
-                                    pinError = false
-                                    enteredPIN = ""
-                                }
-                            }
-
-                        VStack(spacing: 24) {
-                            Text("Enter Admin PIN")
-                                .font(.title2)
-                                .foregroundColor(.white)
-
-                            HStack(spacing: 12) {
-                                ForEach(0..<4) { i in
-                                    Circle()
-                                        .fill(i < enteredPIN.count ? Color.white : Color.gray.opacity(0.3))
-                                        .frame(width: 16, height: 16)
-                                }
-                            }
-                            .scaleEffect(animateError ? 1.2 : 1.0)
-                            .animation(.default, value: animateError)
-
-                            VStack(spacing: 12) {
-                                ForEach([["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["←", "0", "OK"]], id: \.self) { row in
-                                    HStack(spacing: 16) {
-                                        ForEach(row, id: \.self) { key in
-                                            Button(action: {
-                                                handleKeyTap(key)
-                                            }) {
-                                                Text(key)
-                                                    .font(.title2)
-                                                    .frame(width: 60, height: 60)
-                                                    .background(.ultraThinMaterial)
-                                                    .clipShape(Circle())
-                                                    .foregroundColor(.white)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            if pinError {
-                                Text("Incorrect PIN")
-                                    .foregroundColor(.red)
-                                    .transition(.opacity)
-                            }
-                        }
-                        .padding()
-                        .background(Material.ultraThin)
-                        .cornerRadius(20)
-                        .frame(maxWidth: 320)
-                    }
+                    pinOverlay
                 }
             }
             .onAppear {
@@ -206,7 +222,7 @@ struct HomeView: View {
         case "OK":
             if enteredPIN == correctPIN {
                 withAnimation {
-                    gameManager.currentView = .admin
+                    gameManager.currentView = CurrentView.admin
                     showPINOverlay = false
                     pinError = false
                     enteredPIN = ""
@@ -239,7 +255,7 @@ struct HomeView: View {
                 DispatchQueue.main.async {
                     if success {
                         withAnimation {
-                            gameManager.currentView = .admin
+                            gameManager.currentView = CurrentView.admin
                             showPINOverlay = false
                         }
                     }
@@ -255,4 +271,3 @@ struct GameLogoCenterKey: PreferenceKey {
         value = nextValue()
     }
 }
-

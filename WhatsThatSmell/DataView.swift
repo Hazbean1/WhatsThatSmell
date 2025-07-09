@@ -1,21 +1,25 @@
 import SwiftUI
 
 struct DataView: View {
+    @ObservedObject var gameManager: GameManager
+
     var body: some View {
-        VStack(alignment: .leading) {
-            Text("Data Management")
-                .font(.title2.bold())
-            Button("Export Setup via AirDrop") {
-                // Implement AirDrop export
+        VStack {
+            if let lastSave = gameManager.lastSaveDate {
+                Text("Last Save: \(lastSave, formatter: dateFormatter)")
+                    .padding()
             }
-            Button("Import Setup") {
-                // Implement Import
+            Button("Save Game Setup") {
+                gameManager.saveGameSetup()
             }
-            Button("Check Duplicate Names") {
-                // Implement duplicate checking
-            }
-            .padding(.vertical)
+            .padding()
         }
-        .padding()
     }
 }
+
+private let dateFormatter: DateFormatter = {
+    let formatter = DateFormatter()
+    formatter.dateStyle = .medium
+    formatter.timeStyle = .short
+    return formatter
+}()
