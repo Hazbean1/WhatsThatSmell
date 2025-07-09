@@ -2,6 +2,8 @@ import SwiftUI
 import PhotosUI
 
 struct GameSetupView: View {
+    @EnvironmentObject var gameManager: GameManager
+
     @Binding var scentBoxes: [ScentBox]
     @Binding var rideLogos: [RideLogo]
     @State private var newBoxLabel = ""
@@ -58,8 +60,13 @@ struct GameSetupView: View {
             if let targetIndex = imagePickerTargetIndex {
                 ForEach(Self.makeDefaultRideLogos(), id: \.imageName) { asset in
                     Button(asset.name) {
-                        rideLogos[targetIndex].imageName = asset.imageName
-                        rideLogos[targetIndex].customImageData = nil
+                        var newArray = rideLogos
+                        newArray[targetIndex].imageName = asset.imageName
+                        newArray[targetIndex].customImageData = nil
+                        rideLogos = newArray
+                        DispatchQueue.main.async {
+                            gameManager.saveGameSetup()
+                        }
                         imagePickerTargetIndex = nil
                     }
                 }
@@ -79,8 +86,13 @@ struct GameSetupView: View {
             Task {
                 if let data = try? await newItem.loadTransferable(type: Data.self) {
                     DispatchQueue.main.async {
-                        rideLogos[targetIndex].customImageData = data
-                        rideLogos[targetIndex].imageName = ""
+                        var newArray = rideLogos
+                        newArray[targetIndex].customImageData = data
+                        newArray[targetIndex].imageName = ""
+                        rideLogos = newArray
+                        DispatchQueue.main.async {
+                            gameManager.saveGameSetup()
+                        }
                         imagePickerTargetIndex = nil
                         selectedPhotoItem = nil
                     }
@@ -143,6 +155,8 @@ private struct ScentBoxesSection: View {
 }
 
 private struct RideLogosSection: View {
+    @EnvironmentObject var gameManager: GameManager
+
     @Binding var rideLogos: [RideLogo]
     @Binding var newRideName: String
     @Binding var showRideName: Bool
@@ -156,32 +170,75 @@ private struct RideLogosSection: View {
         VStack(alignment: .leading) {
             Text("Ride/Attraction Logos")
                 .font(.title2.bold())
-            ForEach(Array(rideLogos.enumerated()), id: \.element.id) { index, logo in
+            ForEach(rideLogos) { logo in
                 HStack {
                     logo.displayedImage
                         .resizable()
                         .scaledToFit()
                         .frame(height: 32)
                     Button("Change Image") {
-                        imagePickerTargetIndex = index
-                        showAssetPickerDialog = true
+                        if let idx = rideLogos.firstIndex(where: { $0.id == logo.id }) {
+                            imagePickerTargetIndex = idx
+                            showAssetPickerDialog = true
+                        }
                     }
                     ColorPicker("Background Color", selection: Binding(
-                        get: { rideLogos[index].backgroundColor.swiftUIColor },
-                        set: { rideLogos[index].backgroundColor = CodableColor($0) }
+                        get: {
+                            if let idx = rideLogos.firstIndex(where: { $0.id == logo.id }) {
+                                return rideLogos[idx].backgroundColor.swiftUIColor
+                            } else {
+                                return .clear
+                            }
+                        },
+                        set: { newColor in
+                            if let idx = rideLogos.firstIndex(where: { $0.id == logo.id }) {
+                                var newArray = rideLogos
+                                newArray[idx].backgroundColor = CodableColor(newColor)
+                                rideLogos = newArray
+                            }
+                        }
                     ))
                     .labelsHidden()
                     .frame(width: 60)
                     TextField("Name", text: Binding(
-                        get: { rideLogos[index].name },
-                        set: { rideLogos[index].name = $0 }
+                        get: {
+                            if let idx = rideLogos.firstIndex(where: { $0.id == logo.id }) {
+                                return rideLogos[idx].name
+                            } else {
+                                return ""
+                            }
+                        },
+                        set: { newName in
+                            if let idx = rideLogos.firstIndex(where: { $0.id == logo.id }) {
+                                var newArray = rideLogos
+                                newArray[idx].name = newName
+                                rideLogos = newArray
+                            }
+                        }
                     ))
                     Toggle("Show Name", isOn: Binding(
-                        get: { rideLogos[index].showName },
-                        set: { rideLogos[index].showName = $0 }
+                        get: {
+                            if let idx = rideLogos.firstIndex(where: { $0.id == logo.id }) {
+                                return rideLogos[idx].showName
+                            } else {
+                                return false
+                            }
+                        },
+                        set: { newValue in
+                            if let idx = rideLogos.firstIndex(where: { $0.id == logo.id }) {
+                                var newArray = rideLogos
+                                newArray[idx].showName = newValue
+                                rideLogos = newArray
+                            }
+                        }
                     ))
                     Button("Remove") {
-                        rideLogos.remove(at: index)
+                        if let idx = rideLogos.firstIndex(where: { $0.id == logo.id }) {
+                            rideLogos.remove(at: idx)
+                            DispatchQueue.main.async {
+                                gameManager.saveGameSetup()
+                            }
+                        }
                     }
                     .foregroundColor(.red)
                 }
@@ -222,3 +279,4 @@ struct ScentBoxRow: View {
         .padding(.vertical, 4)
     }
 }
+
