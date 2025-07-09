@@ -13,19 +13,19 @@ struct HomeView: View {
     @State private var logoRotation: Angle = .degrees(0)
     @State private var gameLogoCenterY: CGFloat = 0
 
-    @State private var rideLogos: [String: Color] = [
-        "altonmanor-logo": .blue,
-        "gangsta-logo": .red,
-        "hex-logo": .green,
-        "splash-logo": .orange,
-        "wickerman-logo": .purple
+    @State private var rideLogos: [RideLogo] = [
+        RideLogo(imageName: "altonmanor-logo", name: "Alton Manor", showName: false),
+        RideLogo(imageName: "gangsta-logo", name: "Gangsta", showName: false),
+        RideLogo(imageName: "hex-logo", name: "Hex", showName: false),
+        RideLogo(imageName: "splash-logo", name: "Splash", showName: false),
+        RideLogo(imageName: "wickerman-logo", name: "Wicker Man", showName: false)
     ]
 
     private let correctPIN = "1234"
 
     var body: some View {
         if gameManager.currentView == .admin {
-            AdminView(rideLogos: $rideLogos) {
+            AdminView(branding: $gameManager.branding) {
                 gameManager.currentView = .home
             }
             .environmentObject(gameManager)
@@ -47,18 +47,18 @@ struct HomeView: View {
                                 let logoSize = min(geo.size.width, geo.size.height) / 7
                                 let speed = 0.03
 
-                                ForEach(Array(rideLogos.keys.enumerated()), id: \.offset) { index, imageName in
+                                ForEach(Array(rideLogos.enumerated()), id: \.offset) { index, rideLogo in
                                     let baseAngle = Double(index) / Double(rideLogos.count) * 360
                                     let totalAngle = baseAngle + (time * speed * 360)
                                     let angleInRadians = Angle.degrees(totalAngle).radians
                                     let x = center.x + radius * CGFloat(cos(angleInRadians))
                                     let y = center.y + radius * CGFloat(sin(angleInRadians))
 
-                                    Image(imageName)
+                                    Image(rideLogo.imageName)
                                         .resizable()
                                         .scaledToFit()
                                         .frame(width: logoSize, height: logoSize)
-                                        .background(Circle().fill(rideLogos[imageName]?.opacity(0.3) ?? Color.black.opacity(0.2)))
+                                        .background(Circle().fill(Color.blue.opacity(0.3)))
                                         .opacity(0.5)
                                         .position(x: x, y: y)
                                 }
@@ -71,7 +71,7 @@ struct HomeView: View {
                     // Top-right AS logo
                     HStack {
                         Spacer()
-                        Image("attractionsource-icon-white")
+                        Image(gameManager.branding == .attractionSource ? "attractionsource-icon-white" : "towerstimes-icon-white")
                             .resizable()
                             .aspectRatio(contentMode: .fit)
                             .frame(width: 100, height: 100)

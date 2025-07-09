@@ -1,0 +1,21 @@
+import SwiftUI
+
+struct StatisticsView: View {
+    @Binding var scentBoxes: [ScentBox]
+    @Binding var players: [Player]
+    var body: some View {
+        VStack(alignment: .leading) {
+            Text("Statistics")
+                .font(.title2.bold())
+            Text("Best Guessed Scent: Box 1") // TODO: calculate dynamically
+            Text("Worst Guessed Scent: Box 3")
+            Text("Average Score: \(averageScore, specifier: "%.1f")")
+            // Insert Swift Charts or graphs here as desired
+        }
+        .padding()
+    }
+    var averageScore: Double {
+        guard !players.isEmpty else { return 0 }
+        return Double(players.map { $0.score }.reduce(0, +)) / Double(players.count)
+    }
+}

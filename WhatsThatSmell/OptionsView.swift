@@ -1,0 +1,36 @@
+import SwiftUI
+
+struct OptionsView: View {
+    @Binding var timerEnabled: Bool
+    @Binding var timerDuration: Double
+    @Binding var gameMode: String
+    @Binding var adminPIN: String
+    @Binding var branding: Branding
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            Text("Options")
+                .font(.title2.bold())
+            Toggle("Timer Enabled", isOn: $timerEnabled)
+            if timerEnabled {
+                HStack {
+                    Text("Duration (seconds)")
+                    Slider(value: $timerDuration, in: 10...300, step: 1)
+                    Text("\(Int(timerDuration))s")
+                }
+            }
+            Picker("Game Mode", selection: $gameMode) {
+                Text("Stage").tag("Stage")
+                Text("Party").tag("Party")
+            }
+            .pickerStyle(.segmented)
+            HStack {
+                Text("Admin PIN")
+                SecureField("PIN", text: $adminPIN)
+                    .frame(width: 80)
+            }
+            BrandingPicker(branding: $branding)
+        }
+        .padding()
+    }
+}

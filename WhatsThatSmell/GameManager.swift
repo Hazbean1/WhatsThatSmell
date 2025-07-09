@@ -11,6 +11,7 @@ class GameManager: ObservableObject {
     @Published var currentView: ViewState = .home
     @Published var firstName: String = ""
     @Published var lastName: String = ""
+    @Published var branding: Branding = .attractionSource
 
     func startGame() {
         // Add any setup logic for starting the game

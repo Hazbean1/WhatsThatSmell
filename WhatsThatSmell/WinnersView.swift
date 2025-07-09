@@ -1,0 +1,32 @@
+import SwiftUI
+
+struct WinnersView: View {
+    @Binding var players: [Player]
+    @Binding var winners: [Winner]
+    var body: some View {
+        VStack(alignment: .leading) {
+            Text("Winners")
+                .font(.title2.bold())
+            ForEach(winners) { winner in
+                HStack {
+                    Text("\(winner.player.firstName) \(winner.player.lastName)")
+                    Spacer()
+                    Text("\(winner.player.score)")
+                }
+            }
+            Button("Pick Random Winner") {
+                let topScore = players.map { $0.score }.max() ?? 0
+                let topPlayers = players.filter { $0.score == topScore }
+                if let winner = topPlayers.randomElement() {
+                    winners.append(Winner(player: winner))
+                }
+            }
+            .padding(.vertical)
+            Button("Clear Winners") {
+                winners.removeAll()
+            }
+            .foregroundColor(.red)
+        }
+        .padding()
+    }
+}
