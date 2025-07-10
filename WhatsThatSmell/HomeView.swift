@@ -1,6 +1,20 @@
 import SwiftUI
 import LocalAuthentication
 
+private enum LogoAnimationType {
+    case spin, popOutFade, flip, shrinkReappear
+}
+
+private struct LogoAnimationState {
+    var rotation: Angle = .zero
+    var offset: CGSize = .zero
+    var scale: CGFloat = 1.0
+    var opacity: Double = 1.0
+    var flipY: Double = 0.0
+    var bgColor: Color? = nil
+    var animating = false
+}
+
 struct HomeView: View {
     @EnvironmentObject var gameManager: GameManager
     @State private var animate = false
@@ -23,6 +37,8 @@ struct HomeView: View {
     
     @State private var playButtonPulse = false
 
+    @State private var logoAnimationStates: [Int: LogoAnimationState] = [:]
+
     private let correctPIN = "1234"
 
     private var floatingLogos: some View {
@@ -43,16 +59,39 @@ struct HomeView: View {
                     let angleInRadians = Angle.degrees(totalAngle).radians
                     let x = center.x + radius * CGFloat(cos(angleInRadians))
                     let y = center.y + radius * CGFloat(sin(angleInRadians))
-
-                    return AnyView(
+                    
+                    let state = logoAnimationStates[index] ?? LogoAnimationState()
+                    let rotated = ZStack {
                         rideLogo.displayedImage
                             .resizable()
                             .scaledToFit()
                             .frame(width: logoSize, height: logoSize)
-                            .background(Circle().fill(Color(rideLogo.backgroundColor.color).opacity(0.3)))
-                            .opacity(0.5)
-                            .position(x: x, y: y)
-                    )
+                            .clipShape(Circle())
+                            .background(
+                                Group {
+                                    if let bgColor = state.bgColor {
+                                        bgColor
+                                    } else {
+                                        Circle().fill(Color(rideLogo.backgroundColor.color).opacity(0.3))
+                                    }
+                                }
+                            )
+                            .opacity(state.opacity)
+                            .rotationEffect(state.rotation)
+                            .rotation3DEffect(Angle(degrees: state.flipY), axis: (x: 0, y: 1, z: 0))
+                            .scaleEffect(state.scale)
+                            .offset(state.offset)
+                            .animation(.easeInOut(duration: 0.96), value: state.rotation)
+                            .animation(.interpolatingSpring(stiffness: 160, damping: 15), value: state.offset)
+                            .animation(.default, value: state.scale)
+                            .animation(.default, value: state.opacity)
+                            .animation(.default, value: state.flipY)
+                            .animation(.default, value: state.bgColor)
+                    }
+                    .onTapGesture {
+                        triggerLogoEasterEgg(for: index, at: CGPoint(x: x, y: y), center: center)
+                    }
+                    return AnyView(rotated.position(x: x, y: y))
                 }
 
                 ZStack {
@@ -341,6 +380,56 @@ struct HomeView: View {
                             showPINOverlay = false
                         }
                     }
+                }
+            }
+        }
+    }
+    
+    private func triggerLogoEasterEgg(for index: Int, at position: CGPoint, center: CGPoint) {
+        let allTypes: [LogoAnimationType] = [.spin, .popOutFade, .flip, .shrinkReappear]
+        let type = allTypes.randomElement()!
+        switch type {
+        case .spin:
+            logoAnimationStates[index] = LogoAnimationState(rotation: .degrees(0), offset: .zero, animating: true)
+            withAnimation(.easeInOut(duration: 1.0)) {
+                logoAnimationStates[index]?.rotation = .degrees(360)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                logoAnimationStates[index] = LogoAnimationState()
+            }
+        case .popOutFade:
+            logoAnimationStates[index] = LogoAnimationState(scale: 1.0, opacity: 1.0)
+            withAnimation(.easeOut(duration: 0.25)) {
+                logoAnimationStates[index]?.scale = 1.5
+                logoAnimationStates[index]?.opacity = 0.0
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.27) {
+                logoAnimationStates[index] = LogoAnimationState(scale: 1.0, opacity: 1.0)
+            }
+        case .flip:
+            logoAnimationStates[index] = LogoAnimationState(flipY: 0.0)
+            withAnimation(.easeInOut(duration: 0.5)) {
+                logoAnimationStates[index]?.flipY = 180.0
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.52) {
+                withAnimation(.easeInOut(duration: 0.37)) {
+                    logoAnimationStates[index]?.flipY = 0.0
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.39) {
+                    logoAnimationStates[index] = LogoAnimationState()
+                }
+            }
+        case .shrinkReappear:
+            logoAnimationStates[index] = LogoAnimationState(scale: 1.0)
+            withAnimation(.easeIn(duration: 0.16)) {
+                logoAnimationStates[index]?.scale = 0.01
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                withAnimation(.interpolatingSpring(stiffness: 300, damping: 18)) {
+                    logoAnimationStates[index]?.scale = 1.0
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) {
+                    logoAnimationStates[index] = LogoAnimationState()
                 }
             }
         }
