@@ -17,6 +17,8 @@ struct HomeView: View {
     @State private var firstName: String = ""
     @State private var lastName: String = ""
 
+    @State private var splitViewVisibility: NavigationSplitViewVisibility = .automatic
+
     private let correctPIN = "1234"
 
     private var floatingLogos: some View {
@@ -119,7 +121,7 @@ struct HomeView: View {
 
     var body: some View {
         if gameManager.currentView == CurrentView.admin {
-            AdminView(branding: $gameManager.branding) {
+            AdminView(branding: $gameManager.branding, splitViewVisibility: $splitViewVisibility) {
                 gameManager.currentView = CurrentView.home
             }
             .environmentObject(gameManager)
