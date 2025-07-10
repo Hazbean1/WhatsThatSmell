@@ -258,7 +258,7 @@ struct ScentBoxReorderSheet: View {
                                 .font(.body.weight(.medium))
                             Spacer()
                             if let ride = box.correctRide,
-                               let logo = rideChoices.first(where: { $0.id == ride.id }) {
+                               let _ = rideChoices.first(where: { $0.id == ride.id }) {
                                 VStack(alignment: .trailing, spacing: 1) {
                                     Text(ride.name)
                                         .font(.caption)
@@ -1313,3 +1313,4 @@ struct AddRideSheet: View {
               brightness: Double.random(in: 0.7...1))
     }
 }
+

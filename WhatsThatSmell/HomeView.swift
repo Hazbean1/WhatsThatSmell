@@ -46,7 +46,7 @@ struct HomeView: View {
     private func updateGradientColors() {
         if gameManager.rideLogos.count >= 2 {
             let bgColors = gameManager.rideLogos.map { Color($0.backgroundColor.color) }
-            var firstIdx = Int.random(in: 0..<bgColors.count)
+            let firstIdx = Int.random(in: 0..<bgColors.count)
             var secondIdx: Int
             repeat {
                 secondIdx = Int.random(in: 0..<bgColors.count)
