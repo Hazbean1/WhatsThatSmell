@@ -16,8 +16,12 @@ struct HomeView: View {
 
     @State private var firstName: String = ""
     @State private var lastName: String = ""
+    
+    @State private var showNameEntry = false
 
     @State private var splitViewVisibility: NavigationSplitViewVisibility = .automatic
+    
+    @State private var playButtonPulse = false
 
     private let correctPIN = "1234"
 
@@ -132,8 +136,110 @@ struct HomeView: View {
                 // Floating ride logos around game logo
                 floatingLogos
 
-                VStack(spacing: 32) {
-                    // Top-right AS logo
+                GeometryReader { geo in
+                    VStack {
+                        Spacer()
+                        VStack(spacing: 0) {
+                            Image("gameLogo")
+                                .resizable()
+                                .scaledToFit()
+                                .frame(minHeight: 160, maxHeight: 360)
+                                .layoutPriority(1)
+                                .scaleEffect(animate ? 1 : 0.8)
+                                .animation(.easeOut(duration: 1), value: animate)
+                                .background(
+                                    GeometryReader { geo in
+                                        Color.clear
+                                            .preference(key: GameLogoCenterKey.self, value: geo.frame(in: .global).midY)
+                                    }
+                                )
+                                .offset(y: showNameEntry ? 50 : 0)
+                                .animation(.easeInOut(duration: 0.38), value: showNameEntry)
+
+                            ZStack {
+                                if showNameEntry {
+                                    VStack(spacing: 16) {
+                                        TextField("First Name", text: $firstName)
+                                            .textFieldStyle(.roundedBorder)
+                                            .padding(.horizontal)
+                                        TextField("Last Name", text: $lastName)
+                                            .textFieldStyle(.roundedBorder)
+                                            .padding(.horizontal)
+                                        Button(action: {
+                                            gameManager.firstName = firstName
+                                            gameManager.lastName = lastName
+                                        }) {
+                                            Text("Start Game")
+                                                .font(.headline)
+                                                .frame(maxWidth: .infinity)
+                                                .padding()
+                                                .background(.ultraThinMaterial)
+                                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                                        }
+                                        .padding(.horizontal)
+                                    }
+                                    .padding(.top, 8)
+                                    .frame(maxWidth: 380)
+                                    .padding()
+                                    .background(
+                                        ZStack {
+                                            RoundedRectangle(cornerRadius: 34, style: .continuous)
+                                                .fill(.ultraThinMaterial)
+                                            RoundedRectangle(cornerRadius: 34, style: .continuous)
+                                                .stroke(LinearGradient(
+                                                    gradient: Gradient(colors: [Color.white.opacity(0.38), Color.white.opacity(0.1)]),
+                                                    startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.5)
+                                            RoundedRectangle(cornerRadius: 34, style: .continuous)
+                                                .strokeBorder(Color.white.opacity(0.12), lineWidth: 6)
+                                                .blur(radius: 1)
+                                                .offset(y: 2)
+                                        }
+                                    )
+                                    .cornerRadius(34)
+                                    .shadow(color: Color.black.opacity(0.09), radius: 18, y: 8)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 34, style: .continuous)
+                                            .stroke(Color.white.opacity(0.08), lineWidth: 1)
+                                    )
+                                    .padding(.horizontal, 20)
+                                    .onTapGesture { /* absorb taps */ }
+                                } else {
+                                    Image("playButton")
+                                        .resizable()
+                                        .scaledToFit()
+                                        .frame(minHeight: 100, maxHeight: 120)
+                                        .scaleEffect(playButtonPulse ? 1.2 : 0.85)
+                                        .animation(Animation.easeInOut(duration: 1.2).repeatForever(autoreverses: true), value: playButtonPulse)
+                                        .padding(.top, -80)
+                                        .onTapGesture {
+                                            withAnimation { showNameEntry = true }
+                                        }
+                                        .onAppear {
+                                            playButtonPulse = false
+                                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) {
+                                                playButtonPulse = true
+                                            }
+                                        }
+                                }
+                            }
+                        }
+                        Spacer()
+                    }
+                    .frame(width: geo.size.width, height: geo.size.height)
+                }
+
+                if showNameEntry {
+                    Color.black.opacity(0.001)
+                        .ignoresSafeArea()
+                        .onTapGesture {
+                            withAnimation {
+                                showNameEntry = false
+                            }
+                        }
+                }
+
+                // Top-right AS logo
+                VStack {
                     HStack {
                         Spacer()
                         Image(gameManager.branding == .attractionSource ? "attractionsource-icon-white" : "towerstimes-icon-white")
@@ -158,51 +264,6 @@ struct HomeView: View {
                             .padding(.top, 16)
                             .padding(.trailing, 16)
                     }
-
-                    Spacer()
-
-                    // Responsive Game Logo
-                    Image("gameLogo")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(minHeight: 160, maxHeight: 360)
-                        .layoutPriority(1)
-                        .scaleEffect(animate ? 1 : 0.8)
-                        .animation(.easeOut(duration: 1), value: animate)
-                        .background(
-                            GeometryReader { geo in
-                                Color.clear
-                                    .preference(key: GameLogoCenterKey.self, value: geo.frame(in: .global).midY)
-                            }
-                        )
-
-                    // Entry form
-                    VStack(spacing: 16) {
-                        TextField("First Name", text: $firstName)
-                            .textFieldStyle(.roundedBorder)
-                            .padding(.horizontal)
-
-                        TextField("Last Name", text: $lastName)
-                            .textFieldStyle(.roundedBorder)
-                            .padding(.horizontal)
-
-                        Button(action: {
-                            gameManager.firstName = firstName
-                            gameManager.lastName = lastName
-                        }) {
-                            Text("Start Game")
-                                .font(.headline)
-                                .frame(maxWidth: .infinity)
-                                .padding()
-                                .background(.ultraThinMaterial)
-                                .clipShape(RoundedRectangle(cornerRadius: 12))
-                        }
-                        .padding(.horizontal)
-                    }
-                    .padding()
-                    .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 24))
-                    .padding(.horizontal)
-
                     Spacer()
                 }
 
@@ -213,6 +274,7 @@ struct HomeView: View {
             }
             .onAppear {
                 animate = true
+                playButtonPulse = true
                 withAnimation(Animation.linear(duration: 10).repeatForever(autoreverses: false)) {
                     logoRotation = .degrees(360)
                 }
@@ -291,3 +353,4 @@ struct GameLogoCenterKey: PreferenceKey {
         value = nextValue()
     }
 }
+
