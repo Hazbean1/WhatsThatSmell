@@ -15,21 +15,34 @@ struct GameSetupView: View {
     @State private var selectedPhotoItem: PhotosPickerItem? = nil
     @State private var showAssetPickerDialog: Bool = false
 
+    @State private var revealAnswers: Bool = false
+
+    // New state for reorder sheet
+    @State private var showReorderSheet = false
+
     var body: some View {
-        VStack(alignment: .leading) {
-            ScentBoxesSection(scentBoxes: $scentBoxes, rideChoices: rideLogos)
-            RideLogosSection(
-                rideLogos: $rideLogos,
-                newRideName: $newRideName,
-                showRideName: $showRideName,
-                imagePickerTargetIndex: $imagePickerTargetIndex,
-                showAssetPickerDialog: $showAssetPickerDialog,
-                imagePickerPresented: $imagePickerPresented,
-                selectedPhotoItem: $selectedPhotoItem,
-                showAddRideSheet: $showAddRideSheet
-            )
+        ScrollView(.vertical) {
+            VStack(alignment: .leading) {
+                ScentBoxesSection(
+                    scentBoxes: $scentBoxes,
+                    rideChoices: rideLogos,
+                    revealAnswers: $revealAnswers,
+                    showReorderSheet: $showReorderSheet
+                )
+                RideLogosSection(
+                    rideLogos: $rideLogos,
+                    newRideName: $newRideName,
+                    showRideName: $showRideName,
+                    imagePickerTargetIndex: $imagePickerTargetIndex,
+                    showAssetPickerDialog: $showAssetPickerDialog,
+                    imagePickerPresented: $imagePickerPresented,
+                    selectedPhotoItem: $selectedPhotoItem,
+                    showAddRideSheet: $showAddRideSheet
+                )
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding()
         }
-        .padding()
         .onAppear {
             if rideLogos.isEmpty {
                 rideLogos = RideLogo.defaultRideLogos()
@@ -78,6 +91,14 @@ struct GameSetupView: View {
                 }
             }
         }
+        // Present reorder sheet
+        .sheet(isPresented: $showReorderSheet) {
+            ScentBoxReorderSheet(
+                scentBoxes: $scentBoxes,
+                rideChoices: rideLogos,
+                isPresented: $showReorderSheet
+            )
+        }
     }
 }
 
@@ -106,26 +127,60 @@ extension RideLogo {
 private struct ScentBoxesSection: View {
     @Binding var scentBoxes: [ScentBox]
     let rideChoices: [RideLogo]
+    @Binding var revealAnswers: Bool
+    @Binding var showReorderSheet: Bool
 
     @State private var editingNewBoxID: UUID? = nil
     @State private var pendingRemoveBoxID: UUID? = nil
 
     var body: some View {
         VStack(alignment: .leading) {
-            Text("Scent Boxes")
-                .font(.title2.bold())
+            HStack {
+                Text("Scent Boxes")
+                    .font(.title2.bold())
+                Spacer()
+                Toggle("Reveal Answers", isOn: $revealAnswers)
+                    .toggleStyle(.switch)
+                    .labelsHidden()
+                    .padding(.trailing, 2)
+                Text("Reveal Answers")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                    .padding(.leading, 2)
+            }
+            .padding(.bottom, 4)
+            // Reorder button
+            Button {
+                showReorderSheet = true
+            } label: {
+                Label("Reorder Scent Boxes", systemImage: "arrow.up.arrow.down")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(Color.accentColor.opacity(0.13))
+            .foregroundColor(.accentColor)
+            .padding(.vertical, 6)
+            .padding(.bottom, 2)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 24) {
                     ForEach($scentBoxes) { $box in
-                        ScentBoxRow(box: $box, rideChoices: rideChoices, onRemove: {
-                            if let index = scentBoxes.firstIndex(where: { $0.id == box.id }) {
-                                scentBoxes.remove(at: index)
-                            }
-                        }, onCancelNewBox: {
-                            // Instead of immediate removal, delay removal until sheet is dismissed
-                            pendingRemoveBoxID = box.id
-                            editingNewBoxID = nil
-                        }, editingNewBoxID: $editingNewBoxID)
+                        ScentBoxRow(
+                            box: $box,
+                            rideChoices: rideChoices,
+                            onRemove: {
+                                if let index = scentBoxes.firstIndex(where: { $0.id == box.id }) {
+                                    scentBoxes.remove(at: index)
+                                }
+                            },
+                            onCancelNewBox: {
+                                // Instead of immediate removal, delay removal until sheet is dismissed
+                                pendingRemoveBoxID = box.id
+                                editingNewBoxID = nil
+                            },
+                            editingNewBoxID: $editingNewBoxID,
+                            revealAnswers: revealAnswers
+                        )
                     }
                     AddScentBoxCard {
                         let newID = UUID()
@@ -134,7 +189,9 @@ private struct ScentBoxesSection: View {
                     }
                     .frame(width: 170, height: 220)
                 }
+                // Remove any vertical padding here; use contentMargins instead
             }
+            .contentMargins(.vertical, 14)
             Divider().padding(.vertical)
         }
         .onChange(of: editingNewBoxID) { _, newValue in
@@ -176,6 +233,75 @@ private struct ScentBoxesSection: View {
     }
 }
 
+// MARK: - ScentBoxReorderSheet
+struct ScentBoxReorderSheet: View {
+    @Binding var scentBoxes: [ScentBox]
+    let rideChoices: [RideLogo]
+    @Binding var isPresented: Bool
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var workingBoxes: [ScentBox] = []
+    @State private var editMode: EditMode = .active
+
+    var body: some View {
+        NavigationView {
+            List {
+                Section(header: Text("Drag to reorder boxes")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .padding(.top, 2)
+                ) {
+                    ForEach(workingBoxes) { box in
+                        HStack(spacing: 12) {
+                            // Box label
+                            Text(box.label)
+                                .font(.body.weight(.medium))
+                            Spacer()
+                            if let ride = box.correctRide,
+                               let logo = rideChoices.first(where: { $0.id == ride.id }) {
+                                VStack(alignment: .trailing, spacing: 1) {
+                                    Text(ride.name)
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                    // Optionally, could show logo icon here
+                                }
+                            }
+                        }
+                        .padding(.vertical, 6)
+                    }
+                    .onMove(perform: move)
+                }
+            }
+            .listStyle(.insetGrouped)
+            .environment(\.editMode, .constant(.active))
+            .background(.ultraThinMaterial)
+            .navigationTitle("Reorder Boxes")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        isPresented = false
+                        dismiss()
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        scentBoxes = workingBoxes
+                        isPresented = false
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .onAppear {
+            self.workingBoxes = scentBoxes
+        }
+    }
+
+    private func move(from source: IndexSet, to destination: Int) {
+        workingBoxes.move(fromOffsets: source, toOffset: destination)
+    }
+}
+
 struct ScentBoxRow: View {
     @EnvironmentObject var gameManager: GameManager
 
@@ -184,53 +310,16 @@ struct ScentBoxRow: View {
     let onRemove: () -> Void
     let onCancelNewBox: () -> Void
     @Binding var editingNewBoxID: UUID?
+    let revealAnswers: Bool
 
     @State private var showEditRideSheet = false
 
     var body: some View {
         let isNewBox = editingNewBoxID == box.id
-
-        VStack(spacing: 12) {
-            VStack(spacing: 8) {
-                Group {
-                    if let assignedRide = box.correctRide,
-                       let rideLogo = rideChoices.first(where: { $0.id == assignedRide.id }) {
-                        rideLogo.displayedImage
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 70, height: 70)
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
-                            .shadow(radius: 3)
-                    } else {
-                        Image(systemName: "photo")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 70, height: 70)
-                            .foregroundColor(.secondary)
-                    }
-                }
-                Text(box.correctRide?.name ?? "No Ride Assigned")
-                    .font(.subheadline)
-                    .foregroundColor(box.correctRide == nil ? .secondary : .primary)
-                    .lineLimit(1)
-                    .frame(maxWidth: 150)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(box.label)
-                    .font(.headline)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: 150)
-
-                Button("Edit") {
-                    showEditRideSheet = true
-                }
-                .buttonStyle(.bordered)
-                .help("Edit Scent Box Ride Assignment")
-                .frame(maxWidth: .infinity)
-                .padding(.top, 4)
-            }
-            .padding(12)
-            .background(
+        // Shared card container with consistent sizing, padding, background, shadow
+        ZStack {
+            // Card background
+            if revealAnswers {
                 ZStack {
                     RoundedRectangle(cornerRadius: 28, style: .continuous)
                         .fill(.ultraThinMaterial)
@@ -240,11 +329,64 @@ struct ScentBoxRow: View {
                             .fill(rideLogo.backgroundColor.swiftUIColor.opacity(0.18))
                     }
                 }
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-            .shadow(color: .black.opacity(0.15), radius: 5, x: 0, y: 3)
+            } else {
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(Color.gray.opacity(0.18))
+            }
         }
-        .frame(width: 170)
+        .overlay(
+            // Card content (centered vertically)
+            VStack(spacing: revealAnswers ? 10 : 14) {
+                if revealAnswers {
+                    // Revealed: show ride image, ride name, label, edit button
+                    Group {
+                        if let assignedRide = box.correctRide,
+                           let rideLogo = rideChoices.first(where: { $0.id == assignedRide.id }) {
+                            rideLogo.displayedImage
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 70, height: 70)
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                                .shadow(radius: 3)
+                        } else {
+                            Image(systemName: "photo")
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 70, height: 70)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                    Text(box.correctRide?.name ?? "No Ride Assigned")
+                        .font(.subheadline)
+                        .foregroundColor(box.correctRide == nil ? .secondary : .primary)
+                        .lineLimit(1)
+                        .frame(maxWidth: 150)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                // Always show box label (headline)
+                Text(box.label)
+                    .font(.headline)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 150)
+                // Only show Edit button when revealAnswers is true
+                if revealAnswers {
+                    Button("Edit") {
+                        showEditRideSheet = true
+                    }
+                    .buttonStyle(.bordered)
+                    .help("Edit Scent Box Ride Assignment")
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 4)
+                }
+            }
+            .padding(12)
+            .frame(width: 170, height: 220)
+            , alignment: .center
+        )
+        .frame(width: 170, height: 220)
+        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .shadow(color: .black.opacity(revealAnswers ? 0.15 : 0.10), radius: revealAnswers ? 5 : 3, x: 0, y: revealAnswers ? 3 : 2)
         .sheet(isPresented: Binding(
             get: {
                 showEditRideSheet || (editingNewBoxID == box.id)
@@ -519,9 +661,9 @@ private struct RideLogosSection: View {
                     }
                     .frame(width: 170, height: 220)
                 }
-                .padding(.vertical, 4)
-                .padding(.horizontal, 2)
+                // Remove any vertical padding here; use contentMargins instead
             }
+            .contentMargins(.vertical, 14)
 
             .sheet(isPresented: $showAddRideSheet) {
                 AddRideSheet(

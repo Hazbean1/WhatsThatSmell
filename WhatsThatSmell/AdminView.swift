@@ -89,7 +89,7 @@ struct AdminView: View {
                         }
                     }
                 }
-                .padding(.vertical, 32)
+                .padding(.vertical, 8)
 
                 Divider()
                 
