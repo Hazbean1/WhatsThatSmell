@@ -123,7 +123,7 @@ struct AdminView: View {
                 // Exit Admin Screen Button
                 HStack {
                     Spacer()
-                    Button("Exit Admin Screen") {
+                    Button("Exit") {
                         // Call the exit closure if provided
                         onExit?()
                     }
