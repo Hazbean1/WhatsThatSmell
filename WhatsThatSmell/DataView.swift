@@ -5,14 +5,21 @@ struct DataView: View {
 
     var body: some View {
         VStack {
-            if let lastSave = gameManager.lastSaveDate {
-                Text("Last Save: \(lastSave, formatter: dateFormatter)")
-                    .padding()
+            AdminPageHeader(
+                icon: "tray.full",
+                title: "Data",
+                description: "Import or export your game data. Use these tools to save or restore setups."
+            )
+            VStack {
+                if let lastSave = gameManager.lastSaveDate {
+                    Text("Last Save: \(lastSave, formatter: dateFormatter)")
+                        .padding()
+                }
+                Button("Save Game Setup") {
+                    gameManager.saveGameSetup()
+                }
+                .padding()
             }
-            Button("Save Game Setup") {
-                gameManager.saveGameSetup()
-            }
-            .padding()
         }
     }
 }

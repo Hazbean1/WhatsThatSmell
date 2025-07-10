@@ -22,7 +22,7 @@ struct GameSetupView: View {
 
     var body: some View {
         ScrollView(.vertical) {
-            VStack(alignment: .leading) {
+            VStack {
                 AdminPageHeader(
                     icon: "gamecontroller",
                     title: "Game Setup",
@@ -48,7 +48,6 @@ struct GameSetupView: View {
                     showAddRideSheet: $showAddRideSheet
                 )
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
             .padding()
         }
         .onAppear {
