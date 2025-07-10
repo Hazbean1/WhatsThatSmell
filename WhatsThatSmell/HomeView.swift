@@ -38,8 +38,22 @@ struct HomeView: View {
     @State private var playButtonPulse = false
 
     @State private var logoAnimationStates: [Int: LogoAnimationState] = [:]
+    
+    @State private var gradientColors: [Color] = [Color.blue, Color.purple]
 
     private let correctPIN = "1234"
+    
+    private func updateGradientColors() {
+        if gameManager.rideLogos.count >= 2 {
+            let bgColors = gameManager.rideLogos.map { Color($0.backgroundColor.color) }
+            var firstIdx = Int.random(in: 0..<bgColors.count)
+            var secondIdx: Int
+            repeat {
+                secondIdx = Int.random(in: 0..<bgColors.count)
+            } while secondIdx == firstIdx
+            withAnimation { gradientColors = [bgColors[firstIdx], bgColors[secondIdx]] }
+        }
+    }
 
     private var floatingLogos: some View {
         TimelineView(.animation) { (timeline: TimelineViewDefaultContext) in
@@ -76,7 +90,7 @@ struct HomeView: View {
                                     }
                                 }
                             )
-                            .opacity(state.opacity)
+                            .opacity(state.opacity * 0.6)
                             .rotationEffect(state.rotation)
                             .rotation3DEffect(Angle(degrees: state.flipY), axis: (x: 0, y: 1, z: 0))
                             .scaleEffect(state.scale)
@@ -170,6 +184,8 @@ struct HomeView: View {
             .environmentObject(gameManager)
         } else {
             ZStack {
+                LinearGradient(gradient: Gradient(colors: gradientColors), startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .ignoresSafeArea()
                 GlassBackground()
 
                 // Floating ride logos around game logo
@@ -194,6 +210,9 @@ struct HomeView: View {
                                 )
                                 .offset(y: showNameEntry ? 50 : 0)
                                 .animation(.easeInOut(duration: 0.38), value: showNameEntry)
+                                .onTapGesture {
+                                    updateGradientColors()
+                                }
 
                             ZStack {
                                 if showNameEntry {
@@ -312,6 +331,7 @@ struct HomeView: View {
                 }
             }
             .onAppear {
+                updateGradientColors()
                 animate = true
                 playButtonPulse = true
                 withAnimation(Animation.linear(duration: 10).repeatForever(autoreverses: false)) {
