@@ -6,7 +6,6 @@ struct GameSetupView: View {
 
     @Binding var scentBoxes: [ScentBox]
     @Binding var rideLogos: [RideLogo]
-    @State private var newBoxLabel = ""
     @State private var newRideName = ""
     @State private var showRideName = true
     @State private var showAddRideSheet = false
@@ -18,7 +17,7 @@ struct GameSetupView: View {
 
     var body: some View {
         VStack(alignment: .leading) {
-            ScentBoxesSection(scentBoxes: $scentBoxes, newBoxLabel: $newBoxLabel, rideChoices: rideLogos)
+            ScentBoxesSection(scentBoxes: $scentBoxes, rideChoices: rideLogos)
             RideLogosSection(
                 rideLogos: $rideLogos,
                 newRideName: $newRideName,
@@ -106,32 +105,369 @@ extension RideLogo {
 
 private struct ScentBoxesSection: View {
     @Binding var scentBoxes: [ScentBox]
-    @Binding var newBoxLabel: String
     let rideChoices: [RideLogo]
+
+    @State private var editingNewBoxID: UUID? = nil
+    @State private var pendingRemoveBoxID: UUID? = nil
 
     var body: some View {
         VStack(alignment: .leading) {
             Text("Scent Boxes")
                 .font(.title2.bold())
-            ForEach($scentBoxes) { $box in
-                ScentBoxRow(box: $box, rideChoices: rideChoices, onRemove: {
-                    if let index = scentBoxes.firstIndex(where: { $0.id == box.id }) {
-                        scentBoxes.remove(at: index)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 24) {
+                    ForEach($scentBoxes) { $box in
+                        ScentBoxRow(box: $box, rideChoices: rideChoices, onRemove: {
+                            if let index = scentBoxes.firstIndex(where: { $0.id == box.id }) {
+                                scentBoxes.remove(at: index)
+                            }
+                        }, onCancelNewBox: {
+                            // Instead of immediate removal, delay removal until sheet is dismissed
+                            pendingRemoveBoxID = box.id
+                            editingNewBoxID = nil
+                        }, editingNewBoxID: $editingNewBoxID)
                     }
-                })
-            }
-            HStack {
-                TextField("Box Label", text: $newBoxLabel)
-                    .textFieldStyle(.roundedBorder)
-                Button("Add Box") {
-                    guard !newBoxLabel.isEmpty else { return }
-                    scentBoxes.append(ScentBox(id: UUID(), label: newBoxLabel, correctRide: nil))
-                    newBoxLabel = ""
+                    AddScentBoxCard {
+                        let newID = UUID()
+                        scentBoxes.append(ScentBox(id: newID, label: "New Box", correctRide: nil))
+                        editingNewBoxID = newID
+                    }
+                    .frame(width: 170, height: 220)
                 }
             }
             Divider().padding(.vertical)
         }
+        .onChange(of: editingNewBoxID) { _, newValue in
+            // When editing sheet is dismissed, remove the pending box if any
+            if newValue == nil, let removeID = pendingRemoveBoxID {
+                if let index = scentBoxes.firstIndex(where: { $0.id == removeID }) {
+                    scentBoxes.remove(at: index)
+                }
+                pendingRemoveBoxID = nil
+            }
+        }
     }
+
+    private struct AddScentBoxCard: View {
+        let onTap: () -> Void
+
+        var body: some View {
+            Button(action: onTap) {
+                VStack(spacing: 8) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 28, style: .continuous)
+                            .fill(Color.accentColor.opacity(0.2))
+                            .frame(width: 120, height: 120)
+                            .shadow(color: .black.opacity(0.15), radius: 5, x: 0, y: 3)
+                        Image(systemName: "plus")
+                            .font(.system(size: 40, weight: .bold))
+                            .foregroundColor(Color.accentColor)
+                    }
+                    Text("Add Box")
+                        .font(.headline)
+                        .foregroundColor(Color.accentColor)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(width: 170, height: 220)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+}
+
+struct ScentBoxRow: View {
+    @EnvironmentObject var gameManager: GameManager
+
+    @Binding var box: ScentBox
+    let rideChoices: [RideLogo]
+    let onRemove: () -> Void
+    let onCancelNewBox: () -> Void
+    @Binding var editingNewBoxID: UUID?
+
+    @State private var showEditRideSheet = false
+
+    var body: some View {
+        let isNewBox = editingNewBoxID == box.id
+
+        VStack(spacing: 12) {
+            VStack(spacing: 8) {
+                Group {
+                    if let assignedRide = box.correctRide,
+                       let rideLogo = rideChoices.first(where: { $0.id == assignedRide.id }) {
+                        rideLogo.displayedImage
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 70, height: 70)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                            .shadow(radius: 3)
+                    } else {
+                        Image(systemName: "photo")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 70, height: 70)
+                            .foregroundColor(.secondary)
+                    }
+                }
+                Text(box.correctRide?.name ?? "No Ride Assigned")
+                    .font(.subheadline)
+                    .foregroundColor(box.correctRide == nil ? .secondary : .primary)
+                    .lineLimit(1)
+                    .frame(maxWidth: 150)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(box.label)
+                    .font(.headline)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 150)
+
+                Button("Edit") {
+                    showEditRideSheet = true
+                }
+                .buttonStyle(.bordered)
+                .help("Edit Scent Box Ride Assignment")
+                .frame(maxWidth: .infinity)
+                .padding(.top, 4)
+            }
+            .padding(12)
+            .background(
+                ZStack {
+                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                        .fill(.ultraThinMaterial)
+                    if let assignedRide = box.correctRide,
+                       let rideLogo = rideChoices.first(where: { $0.id == assignedRide.id }) {
+                        RoundedRectangle(cornerRadius: 28, style: .continuous)
+                            .fill(rideLogo.backgroundColor.swiftUIColor.opacity(0.18))
+                    }
+                }
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .shadow(color: .black.opacity(0.15), radius: 5, x: 0, y: 3)
+        }
+        .frame(width: 170)
+        .sheet(isPresented: Binding(
+            get: {
+                showEditRideSheet || (editingNewBoxID == box.id)
+            },
+            set: { newVal in
+                showEditRideSheet = newVal
+                if !newVal && editingNewBoxID == box.id {
+                    editingNewBoxID = nil
+                }
+            }
+        )) {
+            NavigationView {
+                ScrollView(.vertical) {
+                    VStack(spacing: 0) {
+                        // Updated header section with assigned ride logo matching EditRideLogoSheet style
+                        Group {
+                            if let assignedRide = box.correctRide,
+                               let rideLogo = rideChoices.first(where: { $0.id == assignedRide.id }) {
+                                rideLogo.displayedImage
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 150, height: 150)
+                                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                                    .shadow(radius: 5)
+                                    .padding(.top)
+                                    .padding(.bottom, 8)
+                            } else {
+                                Image(systemName: "photo")
+                                    .resizable()
+                                    .scaledToFit()
+                                    .foregroundColor(.secondary)
+                                    .frame(width: 150, height: 150)
+                                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                                    .shadow(radius: 5)
+                                    .padding(.top)
+                                    .padding(.bottom, 8)
+                            }
+                        }
+
+                        // Moved Change Ride button and ride picker here, directly below the logo header
+                        Button {
+                            withAnimation {
+                                showRideGrid.toggle()
+                            }
+                        } label: {
+                            Text(showRideGrid ? "Cancel" : "Change Ride")
+                        }
+                        .buttonStyle(.bordered)
+                        .padding(.top, 4)
+
+                        if showRideGrid {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 14) {
+                                    ForEach(rideChoices, id: \.id) { ride in
+                                        Button(action: {
+                                            box.correctRide = ride
+                                            withAnimation {
+                                                showRideGrid = false
+                                            }
+                                        }) {
+                                            VStack(spacing: 8) {
+                                                ride.displayedImage
+                                                    .resizable()
+                                                    .scaledToFit()
+                                                    .frame(height: 75)
+                                                    .frame(maxWidth: 80, alignment: .center)
+                                                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                                                    .padding(.top, 8)
+                                                    .padding(.horizontal, 8)
+                                                Text(ride.name)
+                                                    .font(.caption)
+                                                    .foregroundColor(.primary)
+                                                    .lineLimit(2)
+                                                    .multilineTextAlignment(.center)
+                                                    .frame(maxWidth: 100, alignment: .center)
+                                            }
+                                            .frame(width: 120, height: 130, alignment: .top)
+                                            .padding(10)
+                                            .background(
+                                                ZStack {
+                                                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                                        .fill(Color.white)
+                                                        .shadow(color: .black.opacity(0.09), radius: 4, x: 0, y: 2)
+                                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                                        .fill(ride.backgroundColor.swiftUIColor.opacity(0.18))
+                                                        .padding(5)
+                                                }
+                                            )
+                                        }
+                                        .contentShape(RoundedRectangle(cornerRadius: 18))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 18)
+                                                .stroke(box.correctRide?.id == ride.id ? Color.accentColor : Color.clear, lineWidth: 3)
+                                        )
+                                        .buttonStyle(.plain)
+                                    }
+                                    Button(action: {
+                                        box.correctRide = nil
+                                        withAnimation {
+                                            showRideGrid = false
+                                        }
+                                    }) {
+                                        VStack(spacing: 8) {
+                                            ZStack {
+                                                RoundedRectangle(cornerRadius: 16)
+                                                    .fill(Color.gray.opacity(0.15))
+                                                    .frame(height: 75)
+                                                    .frame(maxWidth: 80)
+                                                    .padding(.top, 8)
+                                                    .padding(.horizontal, 8)
+                                                Image(systemName: "nosign")
+                                                    .resizable()
+                                                    .scaledToFit()
+                                                    .foregroundColor(.gray)
+                                                    .frame(width: 50, height: 50)
+                                            }
+                                            Text("No Ride")
+                                                .font(.caption)
+                                                .foregroundColor(.primary)
+                                                .lineLimit(2)
+                                                .multilineTextAlignment(.center)
+                                                .frame(maxWidth: 100, alignment: .center)
+                                        }
+                                        .frame(width: 120, height: 130, alignment: .top)
+                                        .padding(10)
+                                        .background(
+                                            ZStack {
+                                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                                    .fill(Color.white)
+                                                    .shadow(color: .black.opacity(0.09), radius: 4, x: 0, y: 2)
+                                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                                    .fill(Color.gray.opacity(0.13))
+                                                    .padding(5)
+                                            }
+                                        )
+                                    }
+                                    .contentShape(RoundedRectangle(cornerRadius: 18))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 18)
+                                            .stroke(box.correctRide == nil ? Color.accentColor : Color.clear, lineWidth: 3)
+                                    )
+                                    .buttonStyle(.plain)
+                                }
+                                .padding(.vertical, 6)
+                                .padding(.horizontal)
+                            }
+                        }
+
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Details")
+                                .font(.headline)
+                                .padding(.top, 6)
+
+                            TextField("Box Label", text: $editLabel)
+                                .textFieldStyle(.roundedBorder)
+                        }
+                        .padding()
+                        .background(
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .fill(.ultraThinMaterial)
+                        )
+                        .padding(.horizontal)
+                        .padding(.top, 12)
+
+                        Button(role: .destructive) {
+                            onRemove()
+                            showEditRideSheet = false
+                        } label: {
+                            Text("Remove Scent Box")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .padding(.horizontal)
+                        .padding(.top, 12)
+
+                    }
+                }
+                .navigationTitle("Edit Scent Box")
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") {
+                            box.label = editLabel
+                            gameManager.saveGameSetup()
+                            showEditRideSheet = false
+                            if editingNewBoxID == box.id {
+                                editingNewBoxID = nil
+                            }
+                        }
+                        .disabled(editLabel.isEmpty)
+                    }
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") {
+                            if isNewBox {
+                                // Delay removal until sheet dismissed
+                                onCancelNewBox()
+                                showEditRideSheet = false
+                            } else {
+                                showEditRideSheet = false
+                            }
+                        }
+                    }
+                }
+                .padding(.bottom)
+                .background(
+                    Group {
+                        if let assignedRide = box.correctRide,
+                           let rideLogo = rideChoices.first(where: { $0.id == assignedRide.id }) {
+                            rideLogo.backgroundColor.swiftUIColor.opacity(0.18)
+                        } else {
+                            Color.gray.opacity(0.18)
+                        }
+                    }
+                    .ignoresSafeArea()
+                )
+            }
+            .onAppear {
+                editLabel = box.label
+            }
+        }
+    }
+
+    @State private var editLabel: String = ""
+    @State private var showRideGrid: Bool = false
 }
 
 private struct RideLogosSection: View {
@@ -157,7 +493,7 @@ private struct RideLogosSection: View {
 
     var body: some View {
         VStack(alignment: .leading) {
-            Text("Ride/Attraction Logos")
+            Text("Ride & Attractions")
                 .font(.title2.bold())
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 24) {
@@ -576,28 +912,6 @@ private struct RideLogosSection: View {
     }
 }
 
-struct ScentBoxRow: View {
-    @Binding var box: ScentBox
-    let rideChoices: [RideLogo]
-    let onRemove: () -> Void
-
-    var body: some View {
-        HStack {
-            Text(box.label)
-            Spacer()
-            Picker("Correct Ride", selection: $box.correctRide) {
-                ForEach(rideChoices, id: \.self) { logo in
-                    Text(logo.name).tag(Optional(logo))
-                }
-            }
-            .labelsHidden()
-            Button("Remove", action: onRemove)
-                .foregroundColor(.red)
-        }
-        .padding(.vertical, 4)
-    }
-}
-
 struct AddRideSheet: View {
     @Binding var isPresented: Bool
     var onAdd: (String, Bool, Color, String, Data?) -> Void
@@ -857,4 +1171,3 @@ struct AddRideSheet: View {
               brightness: Double.random(in: 0.7...1))
     }
 }
-
