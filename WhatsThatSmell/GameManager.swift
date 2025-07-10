@@ -2,14 +2,14 @@ import Foundation
 import Combine
 import UIKit
 
-struct Player: Identifiable, Codable, Equatable {
+struct Player: Identifiable, @preconcurrency Codable, Equatable {
     let id: UUID
     var firstName: String
     var lastName: String
     var score: Int
 }
 
-struct RideLogo: Identifiable, Codable, Equatable, Hashable {
+struct RideLogo: Identifiable, @preconcurrency Codable, Equatable, Hashable {
     let id: UUID
     var imageName: String
     var customImageData: Data? = nil
@@ -31,23 +31,24 @@ struct RideLogo: Identifiable, Codable, Equatable, Hashable {
     }
 }
 
-struct ScentBox: Identifiable, Codable, Equatable {
+struct ScentBox: Identifiable, @preconcurrency Codable, Equatable {
     let id: UUID
     var label: String
-    var correctRide: RideLogo?
+    /// The UUID of the correct ride logo for this box (from rideLogos array).
+    var correctRideID: UUID?
 }
 
-struct Winner: Identifiable, Codable, Equatable {
+struct Winner: Identifiable, @preconcurrency Codable, Equatable {
     let id: UUID
     let player: Player
 }
 
-struct GameSetup: Codable {
+struct GameSetup: @preconcurrency Codable {
     var scentBoxes: [ScentBox]
     var rideLogos: [RideLogo]
     var winners: [Winner]
     
-    enum CodingKeys: String, CodingKey {
+    nonisolated enum CodingKeys: String, CodingKey {
         case scentBoxes
         case rideLogos
         case winners
@@ -74,7 +75,7 @@ struct GameSetup: Codable {
     }
 }
 
-struct CodableColor: Codable, Equatable, Hashable {
+struct CodableColor: @preconcurrency Codable, Equatable, Hashable {
     var red: Double
     var green: Double
     var blue: Double
@@ -123,7 +124,7 @@ class GameManager: ObservableObject {
         if scentBoxes.count < 4 {
             let labels = ["Box One", "Box Two", "Box Three", "Box Four"]
             for i in scentBoxes.count..<4 {
-                scentBoxes.append(ScentBox(id: UUID(), label: labels[i], correctRide: nil))
+                scentBoxes.append(ScentBox(id: UUID(), label: labels[i], correctRideID: nil))
             }
             addedBoxes = true
         }
@@ -173,7 +174,7 @@ class GameManager: ObservableObject {
         try? data.write(to: url, options: .atomic)
     }
     
-    private func loadCustomImage(for logoID: UUID) -> Data? {
+    func loadCustomImage(for logoID: UUID) -> Data? {
         let url = customImageURL(for: logoID)
         return try? Data(contentsOf: url)
     }
@@ -255,3 +256,4 @@ class GameManager: ObservableObject {
         }
     }
 }
+

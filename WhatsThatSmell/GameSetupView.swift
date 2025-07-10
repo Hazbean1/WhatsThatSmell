@@ -192,7 +192,8 @@ private struct ScentBoxesSection: View {
                     }
                     AddScentBoxCard {
                         let newID = UUID()
-                        scentBoxes.append(ScentBox(id: newID, label: "New Box", correctRide: nil))
+                        // Initialize new ScentBox with correctRideID nil
+                        scentBoxes.append(ScentBox(id: newID, label: "New Box", correctRideID: nil))
                         editingNewBoxID = newID
                     }
                     .frame(width: 170, height: 220)
@@ -267,8 +268,8 @@ struct ScentBoxReorderSheet: View {
                             Text(box.label)
                                 .font(.body.weight(.medium))
                             Spacer()
-                            if let ride = box.correctRide,
-                               let _ = rideChoices.first(where: { $0.id == ride.id }) {
+                            if let rideID = box.correctRideID,
+                               let ride = rideChoices.first(where: { $0.id == rideID }) {
                                 VStack(alignment: .trailing, spacing: 1) {
                                     Text(ride.name)
                                         .font(.caption)
@@ -334,8 +335,8 @@ struct ScentBoxRow: View {
                 ZStack {
                     RoundedRectangle(cornerRadius: 28, style: .continuous)
                         .fill(.ultraThinMaterial)
-                    if let assignedRide = box.correctRide,
-                       let rideLogo = rideChoices.first(where: { $0.id == assignedRide.id }) {
+                    if let rideID = box.correctRideID,
+                       let rideLogo = rideChoices.first(where: { $0.id == rideID }) {
                         RoundedRectangle(cornerRadius: 28, style: .continuous)
                             .fill(rideLogo.backgroundColor.swiftUIColor.opacity(0.18))
                     }
@@ -351,8 +352,8 @@ struct ScentBoxRow: View {
                 if revealAnswers {
                     // Revealed: show ride image, ride name, label, edit button
                     Group {
-                        if let assignedRide = box.correctRide,
-                           let rideLogo = rideChoices.first(where: { $0.id == assignedRide.id }) {
+                        if let rideID = box.correctRideID,
+                           let rideLogo = rideChoices.first(where: { $0.id == rideID }) {
                             rideLogo.displayedImage
                                 .resizable()
                                 .scaledToFit()
@@ -367,9 +368,9 @@ struct ScentBoxRow: View {
                                 .foregroundColor(.secondary)
                         }
                     }
-                    Text(box.correctRide?.name ?? "No Ride Assigned")
+                    Text(rideChoices.first(where: { $0.id == box.correctRideID })?.name ?? "No Ride Assigned")
                         .font(.subheadline)
-                        .foregroundColor(box.correctRide == nil ? .secondary : .primary)
+                        .foregroundColor(box.correctRideID == nil ? .secondary : .primary)
                         .lineLimit(1)
                         .frame(maxWidth: 150)
                         .multilineTextAlignment(.center)
@@ -414,8 +415,8 @@ struct ScentBoxRow: View {
                     VStack(spacing: 0) {
                         // Updated header section with assigned ride logo matching EditRideLogoSheet style
                         Group {
-                            if let assignedRide = box.correctRide,
-                               let rideLogo = rideChoices.first(where: { $0.id == assignedRide.id }) {
+                            if let rideID = box.correctRideID,
+                               let rideLogo = rideChoices.first(where: { $0.id == rideID }) {
                                 rideLogo.displayedImage
                                     .resizable()
                                     .scaledToFit()
@@ -453,7 +454,7 @@ struct ScentBoxRow: View {
                                 HStack(spacing: 14) {
                                     ForEach(rideChoices, id: \.id) { ride in
                                         Button(action: {
-                                            box.correctRide = ride
+                                            box.correctRideID = ride.id
                                             withAnimation {
                                                 showRideGrid = false
                                             }
@@ -490,12 +491,12 @@ struct ScentBoxRow: View {
                                         .contentShape(RoundedRectangle(cornerRadius: 18))
                                         .overlay(
                                             RoundedRectangle(cornerRadius: 18)
-                                                .stroke(box.correctRide?.id == ride.id ? Color.accentColor : Color.clear, lineWidth: 3)
+                                                .stroke(box.correctRideID == ride.id ? Color.accentColor : Color.clear, lineWidth: 3)
                                         )
                                         .buttonStyle(.plain)
                                     }
                                     Button(action: {
-                                        box.correctRide = nil
+                                        box.correctRideID = nil
                                         withAnimation {
                                             showRideGrid = false
                                         }
@@ -537,7 +538,7 @@ struct ScentBoxRow: View {
                                     .contentShape(RoundedRectangle(cornerRadius: 18))
                                     .overlay(
                                         RoundedRectangle(cornerRadius: 18)
-                                            .stroke(box.correctRide == nil ? Color.accentColor : Color.clear, lineWidth: 3)
+                                            .stroke(box.correctRideID == nil ? Color.accentColor : Color.clear, lineWidth: 3)
                                     )
                                     .buttonStyle(.plain)
                                 }
@@ -603,8 +604,8 @@ struct ScentBoxRow: View {
                 .padding(.bottom)
                 .background(
                     Group {
-                        if let assignedRide = box.correctRide,
-                           let rideLogo = rideChoices.first(where: { $0.id == assignedRide.id }) {
+                        if let rideID = box.correctRideID,
+                           let rideLogo = rideChoices.first(where: { $0.id == rideID }) {
                             rideLogo.backgroundColor.swiftUIColor.opacity(0.18)
                         } else {
                             Color.gray.opacity(0.18)

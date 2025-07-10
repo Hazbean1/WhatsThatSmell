@@ -257,8 +257,10 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.games";
+				INFOPLIST_KEY_NSAppleMusicUsageDescription = "Import and export";
 				INFOPLIST_KEY_NSDocumentsFolderUsageDescription = "Access files to add custom images to the app";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Uses FaceID to access the Admin Portal";
+				INFOPLIST_KEY_NSFileProviderPresenceUsageDescription = "Will need to export and import files";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Can add photos from photos";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -276,8 +278,8 @@
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 2;
 			};
 			name = Debug;
 		};
@@ -292,8 +294,10 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.games";
+				INFOPLIST_KEY_NSAppleMusicUsageDescription = "Import and export";
 				INFOPLIST_KEY_NSDocumentsFolderUsageDescription = "Access files to add custom images to the app";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Uses FaceID to access the Admin Portal";
+				INFOPLIST_KEY_NSFileProviderPresenceUsageDescription = "Will need to export and import files";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Can add photos from photos";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -311,8 +315,8 @@
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 2;
 			};
 			name = Release;
 		};
