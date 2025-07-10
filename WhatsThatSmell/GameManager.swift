@@ -17,6 +17,9 @@ struct RideLogo: Identifiable, Codable, Equatable, Hashable {
     var showName: Bool
     var backgroundColor: CodableColor
     
+    // Added for persistence to mark if custom image data is stored on disk
+    var customImageStored: Bool? = nil
+    
     static func defaultRideLogos() -> [RideLogo] {
         return [
             RideLogo(id: UUID(), imageName: "altonmanor-logo", name: "The Curse at Alton Manor", showName: false, backgroundColor: CodableColor(.purple)),
@@ -125,7 +128,6 @@ class GameManager: ObservableObject {
             addedBoxes = true
         }
         if rideLogos.isEmpty {
-            // Assuming defaultRideLogos() is a static method on RideLogo or provide fallback here
             rideLogos = RideLogo.defaultRideLogos()
         }
         if addedBoxes {
@@ -157,8 +159,61 @@ class GameManager: ObservableObject {
             .store(in: &cancellables)
     }
     
+    // MARK: - Custom Image Persistence Helpers
+    
+    // Returns the file URL for storing custom image data for a RideLogo
+    private func customImageURL(for logoID: UUID) -> URL {
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        return dir.appendingPathComponent("rideLogo-\(logoID.uuidString).img")
+    }
+    
+    private func saveCustomImage(_ data: Data, for logoID: UUID) {
+        let url = customImageURL(for: logoID)
+        // Save data atomically to disk
+        try? data.write(to: url, options: .atomic)
+    }
+    
+    private func loadCustomImage(for logoID: UUID) -> Data? {
+        let url = customImageURL(for: logoID)
+        return try? Data(contentsOf: url)
+    }
+    
+    private func deleteCustomImage(for logoID: UUID) {
+        let url = customImageURL(for: logoID)
+        try? FileManager.default.removeItem(at: url)
+    }
+    
+    // MARK: - Save / Load Game Setup with custom image data persistence
+    
     func saveGameSetup() {
-        let setup = GameSetup(scentBoxes: scentBoxes, rideLogos: rideLogos, winners: winners)
+        // Prepare ride logos for encoding by offloading customImageData to disk
+        var logosToSave: [RideLogo] = []
+        
+        for logo in rideLogos {
+            var mutableLogo = logo
+            if let customData = logo.customImageData {
+                // Save custom image data to disk
+                saveCustomImage(customData, for: logo.id)
+                // Mark that an image is stored
+                mutableLogo.customImageStored = true
+                // Remove customImageData before encoding to avoid redundancy
+                mutableLogo.customImageData = nil
+            } else {
+                // No custom image data in memory
+                if logo.customImageStored == true {
+                    // Image was stored previously, but no data now: keep the flag as true
+                    mutableLogo.customImageStored = true
+                } else {
+                    // No image stored
+                    mutableLogo.customImageStored = false
+                    // Also ensure no lingering file on disk
+                    deleteCustomImage(for: logo.id)
+                }
+            }
+            logosToSave.append(mutableLogo)
+        }
+        
+        let setup = GameSetup(scentBoxes: scentBoxes, rideLogos: logosToSave, winners: winners)
         do {
             let data = try JSONEncoder().encode(setup)
             UserDefaults.standard.set(data, forKey: "gameSetup")
@@ -177,7 +232,22 @@ class GameManager: ObservableObject {
         do {
             let setup = try JSONDecoder().decode(GameSetup.self, from: data)
             scentBoxes = setup.scentBoxes
-            rideLogos = setup.rideLogos
+            var loadedRideLogos: [RideLogo] = []
+            for var logo in setup.rideLogos {
+                // If the logo has customImageStored flag true, try to load image data from disk
+                if logo.customImageStored == true {
+                    if let imageData = loadCustomImage(for: logo.id) {
+                        logo.customImageData = imageData
+                    } else {
+                        // Image data missing on disk, clear flag to avoid confusion
+                        logo.customImageStored = false
+                    }
+                } else {
+                    logo.customImageData = nil
+                }
+                loadedRideLogos.append(logo)
+            }
+            rideLogos = loadedRideLogos
             winners = setup.winners
             // lastSaveDate is not part of GameSetup anymore, so do not set here
         } catch {
