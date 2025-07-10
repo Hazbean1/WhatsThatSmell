@@ -43,6 +43,32 @@ struct GameSetup: Codable {
     var scentBoxes: [ScentBox]
     var rideLogos: [RideLogo]
     var winners: [Winner]
+    
+    enum CodingKeys: String, CodingKey {
+        case scentBoxes
+        case rideLogos
+        case winners
+    }
+    
+    init(scentBoxes: [ScentBox], rideLogos: [RideLogo], winners: [Winner]) {
+        self.scentBoxes = scentBoxes
+        self.rideLogos = rideLogos
+        self.winners = winners
+    }
+    
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        scentBoxes = try container.decode([ScentBox].self, forKey: .scentBoxes)
+        rideLogos = try container.decode([RideLogo].self, forKey: .rideLogos)
+        winners = try container.decode([Winner].self, forKey: .winners)
+    }
+    
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(scentBoxes, forKey: .scentBoxes)
+        try container.encode(rideLogos, forKey: .rideLogos)
+        try container.encode(winners, forKey: .winners)
+    }
 }
 
 struct CodableColor: Codable, Equatable, Hashable {
@@ -90,9 +116,20 @@ class GameManager: ObservableObject {
     
     init() {
         loadGameSetup()
+        var addedBoxes = false
+        if scentBoxes.count < 4 {
+            let labels = ["Box One", "Box Two", "Box Three", "Box Four"]
+            for i in scentBoxes.count..<4 {
+                scentBoxes.append(ScentBox(id: UUID(), label: labels[i], correctRide: nil))
+            }
+            addedBoxes = true
+        }
         if rideLogos.isEmpty {
             // Assuming defaultRideLogos() is a static method on RideLogo or provide fallback here
             rideLogos = RideLogo.defaultRideLogos()
+        }
+        if addedBoxes {
+            saveGameSetup()
         }
         setupObservers()
     }
@@ -148,4 +185,3 @@ class GameManager: ObservableObject {
         }
     }
 }
-

@@ -1,4 +1,6 @@
 import SwiftUI
+import Foundation
+import Combine
 
 struct StatisticsView: View {
     @Binding var scentBoxes: [ScentBox]

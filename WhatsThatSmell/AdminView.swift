@@ -22,7 +22,6 @@ struct AdminView: View {
     @Binding var branding: Branding
     @EnvironmentObject var gameManager: GameManager
     @State private var selection: AdminSection?
-    @State private var scentBoxes: [ScentBox] = []
     @State private var players: [Player] = []
     @State private var winners: [Winner] = []
     @State private var timerEnabled: Bool = true
@@ -98,13 +97,13 @@ struct AdminView: View {
                 Group {
                     switch selection {
                     case .gameSetup:
-                        GameSetupView(scentBoxes: $scentBoxes, rideLogos: $gameManager.rideLogos)
+                        GameSetupView(scentBoxes: $gameManager.scentBoxes, rideLogos: $gameManager.rideLogos)
                     case .players:
                         PlayersView(players: $players)
                     case .winners:
                         WinnersView(players: $players, winners: $winners)
                     case .statistics:
-                        StatisticsView(scentBoxes: $scentBoxes, players: $players)
+                        StatisticsView(scentBoxes: $gameManager.scentBoxes, players: $players)
                     case .data:
                         DataView(gameManager: gameManager)
                     case .options:

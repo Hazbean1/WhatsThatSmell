@@ -18,7 +18,7 @@ struct GameSetupView: View {
 
     var body: some View {
         VStack(alignment: .leading) {
-            ScentBoxesSection(scentBoxes: $scentBoxes, newBoxLabel: $newBoxLabel)
+            ScentBoxesSection(scentBoxes: $scentBoxes, newBoxLabel: $newBoxLabel, rideChoices: rideLogos)
             RideLogosSection(
                 rideLogos: $rideLogos,
                 newRideName: $newRideName,
@@ -107,12 +107,12 @@ extension RideLogo {
 private struct ScentBoxesSection: View {
     @Binding var scentBoxes: [ScentBox]
     @Binding var newBoxLabel: String
+    let rideChoices: [RideLogo]
 
     var body: some View {
         VStack(alignment: .leading) {
             Text("Scent Boxes")
                 .font(.title2.bold())
-            let rideChoices: [RideLogo] = [] // This will be passed down from GameSetupView if needed in future
             ForEach($scentBoxes) { $box in
                 ScentBoxRow(box: $box, rideChoices: rideChoices, onRemove: {
                     if let index = scentBoxes.firstIndex(where: { $0.id == box.id }) {
@@ -857,3 +857,4 @@ struct AddRideSheet: View {
               brightness: Double.random(in: 0.7...1))
     }
 }
+
