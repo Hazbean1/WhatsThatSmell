@@ -23,6 +23,13 @@ struct GameSetupView: View {
     var body: some View {
         ScrollView(.vertical) {
             VStack(alignment: .leading) {
+                AdminPageHeader(
+                    icon: "gearshape.fill",
+                    title: "Game Setup",
+                    description: "Configure your game by selecting which rides will appear in the game and assigning physical scent boxes to each one. This setup determines how the game board and scent cards will behave during gameplay."
+                )
+                .padding(.bottom, 18)
+
                 ScentBoxesSection(
                     scentBoxes: $scentBoxes,
                     rideChoices: rideLogos,

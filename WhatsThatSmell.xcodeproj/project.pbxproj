@@ -256,6 +256,7 @@
 				DEVELOPMENT_TEAM = MS7QJBNYPD;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.games";
 				INFOPLIST_KEY_NSDocumentsFolderUsageDescription = "Access files to add custom images to the app";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Uses FaceID to access the Admin Portal";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Can add photos from photos";
@@ -263,6 +264,7 @@
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.6;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -289,6 +291,7 @@
 				DEVELOPMENT_TEAM = MS7QJBNYPD;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.games";
 				INFOPLIST_KEY_NSDocumentsFolderUsageDescription = "Access files to add custom images to the app";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Uses FaceID to access the Admin Portal";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Can add photos from photos";
@@ -296,6 +299,7 @@
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.6;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
