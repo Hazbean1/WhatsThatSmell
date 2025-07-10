@@ -9,33 +9,12 @@ struct GameSetupView: View {
     @State private var newBoxLabel = ""
     @State private var newRideName = ""
     @State private var showRideName = true
+    @State private var showAddRideSheet = false
 
     @State private var imagePickerPresented: Bool = false
     @State private var imagePickerTargetIndex: Int? = nil
     @State private var selectedPhotoItem: PhotosPickerItem? = nil
     @State private var showAssetPickerDialog: Bool = false
-
-    static func makeDefaultRideLogos() -> [RideLogo] {
-        let purpleColor = CodableColor(UIColor.purple)
-        let yellowColor = CodableColor(UIColor.yellow)
-        let greenColor = CodableColor(UIColor.green)
-        let orangeColor = CodableColor(UIColor.orange)
-        let redColor = CodableColor(UIColor.red)
-
-        let altonManor = RideLogo(id: UUID(), imageName: "altonmanor-logo", name: "The Curse at Alton Manor", showName: false, backgroundColor: purpleColor)
-        let gangstaGranny = RideLogo(id: UUID(), imageName: "gangsta-logo", name: "Gangsta Granny", showName: false, backgroundColor: yellowColor)
-        let hex = RideLogo(id: UUID(), imageName: "hex-logo", name: "Hex", showName: false, backgroundColor: greenColor)
-        let splash = RideLogo(id: UUID(), imageName: "splash-logo", name: "Splash Landings Hotel", showName: false, backgroundColor: orangeColor)
-        let wickerMan = RideLogo(id: UUID(), imageName: "wickerman-logo", name: "Wicker Man", showName: false, backgroundColor: redColor)
-
-        return [
-            altonManor,
-            gangstaGranny,
-            hex,
-            splash,
-            wickerMan
-        ]
-    }
 
     var body: some View {
         VStack(alignment: .leading) {
@@ -47,18 +26,19 @@ struct GameSetupView: View {
                 imagePickerTargetIndex: $imagePickerTargetIndex,
                 showAssetPickerDialog: $showAssetPickerDialog,
                 imagePickerPresented: $imagePickerPresented,
-                selectedPhotoItem: $selectedPhotoItem
+                selectedPhotoItem: $selectedPhotoItem,
+                showAddRideSheet: $showAddRideSheet
             )
         }
         .padding()
         .onAppear {
             if rideLogos.isEmpty {
-                rideLogos = Self.makeDefaultRideLogos()
+                rideLogos = RideLogo.defaultRideLogos()
             }
         }
         .confirmationDialog("Pick Image Source", isPresented: $showAssetPickerDialog, titleVisibility: .visible) {
             if let targetIndex = imagePickerTargetIndex {
-                ForEach(Self.makeDefaultRideLogos(), id: \.imageName) { asset in
+                ForEach(RideLogo.defaultRideLogos(), id: \.imageName) { asset in
                     Button(asset.name) {
                         var newArray = rideLogos
                         newArray[targetIndex].imageName = asset.imageName
@@ -165,95 +145,130 @@ private struct RideLogosSection: View {
     @Binding var showAssetPickerDialog: Bool
     @Binding var imagePickerPresented: Bool
     @Binding var selectedPhotoItem: PhotosPickerItem?
+    @Binding var showAddRideSheet: Bool
+
+    @State private var showAddCustomDialog: Bool = false
+    @State private var showPhotoPicker: Bool = false
+    @State private var showFileImporter: Bool = false
 
     var body: some View {
         VStack(alignment: .leading) {
             Text("Ride/Attraction Logos")
                 .font(.title2.bold())
-            ForEach(rideLogos) { logo in
-                HStack {
-                    logo.displayedImage
-                        .resizable()
-                        .scaledToFit()
-                        .frame(height: 32)
-                    Button("Change Image") {
-                        if let idx = rideLogos.firstIndex(where: { $0.id == logo.id }) {
-                            imagePickerTargetIndex = idx
-                            showAssetPickerDialog = true
-                        }
+            ForEach(Array(rideLogos.enumerated()), id: \.element.id) { idx, logo in
+                RideLogoRow(
+                    logo: logo,
+                    backgroundColor: backgroundColorBinding(at: idx),
+                    name: nameBinding(at: idx),
+                    showName: showNameBinding(at: idx),
+                    onChangeImage: {
+                        imagePickerTargetIndex = idx
+                        showAssetPickerDialog = true
+                    },
+                    onRemove: {
+                        rideLogos.remove(at: idx)
+                        DispatchQueue.main.async { gameManager.saveGameSetup() }
                     }
-                    ColorPicker("Background Color", selection: Binding(
-                        get: {
-                            if let idx = rideLogos.firstIndex(where: { $0.id == logo.id }) {
-                                return rideLogos[idx].backgroundColor.swiftUIColor
-                            } else {
-                                return .clear
-                            }
-                        },
-                        set: { newColor in
-                            if let idx = rideLogos.firstIndex(where: { $0.id == logo.id }) {
-                                var newArray = rideLogos
-                                newArray[idx].backgroundColor = CodableColor(newColor)
-                                rideLogos = newArray
-                            }
-                        }
-                    ))
+                )
+            }
+            Button {
+                showAddRideSheet = true
+            } label: {
+                Label("Add Ride", systemImage: "plus")
+                    .font(.headline)
+                    .padding(8)
+                    .background(Color.accentColor.opacity(0.1))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+            .sheet(isPresented: $showAddRideSheet) {
+                AddRideSheet(
+                    isPresented: $showAddRideSheet,
+                    onAdd: { name, showName, color, logoName, customImageData in
+                        rideLogos.append(
+                            RideLogo(
+                                id: UUID(),
+                                imageName: logoName,
+                                customImageData: customImageData,
+                                name: name,
+                                showName: showName,
+                                backgroundColor: CodableColor(color)
+                            )
+                        )
+                    }
+                )
+            }
+        }
+    }
+
+    private func backgroundColorBinding(at idx: Int) -> Binding<Color> {
+        Binding<Color>(
+            get: {
+                guard rideLogos.indices.contains(idx) else { return .clear }
+                return rideLogos[idx].backgroundColor.swiftUIColor
+            },
+            set: { newColor in
+                guard rideLogos.indices.contains(idx) else { return }
+                var newArray = rideLogos
+                newArray[idx].backgroundColor = CodableColor(newColor)
+                rideLogos = newArray
+            }
+        )
+    }
+
+    private func nameBinding(at idx: Int) -> Binding<String> {
+        Binding<String>(
+            get: {
+                guard rideLogos.indices.contains(idx) else { return "" }
+                return rideLogos[idx].name
+            },
+            set: { newName in
+                guard rideLogos.indices.contains(idx) else { return }
+                var newArray = rideLogos
+                newArray[idx].name = newName
+                rideLogos = newArray
+            }
+        )
+    }
+
+    private func showNameBinding(at idx: Int) -> Binding<Bool> {
+        Binding<Bool>(
+            get: {
+                guard rideLogos.indices.contains(idx) else { return false }
+                return rideLogos[idx].showName
+            },
+            set: { newValue in
+                guard rideLogos.indices.contains(idx) else { return }
+                var newArray = rideLogos
+                newArray[idx].showName = newValue
+                rideLogos = newArray
+            }
+        )
+    }
+
+    private struct RideLogoRow: View {
+        let logo: RideLogo
+        var backgroundColor: Binding<Color>
+        var name: Binding<String>
+        var showName: Binding<Bool>
+        var onChangeImage: () -> Void
+        var onRemove: () -> Void
+
+        var body: some View {
+            HStack {
+                logo.displayedImage
+                    .resizable()
+                    .scaledToFit()
+                    .frame(height: 32)
+                Button("Change Image", action: onChangeImage)
+                ColorPicker("Background Color", selection: backgroundColor)
                     .labelsHidden()
                     .frame(width: 60)
-                    TextField("Name", text: Binding(
-                        get: {
-                            if let idx = rideLogos.firstIndex(where: { $0.id == logo.id }) {
-                                return rideLogos[idx].name
-                            } else {
-                                return ""
-                            }
-                        },
-                        set: { newName in
-                            if let idx = rideLogos.firstIndex(where: { $0.id == logo.id }) {
-                                var newArray = rideLogos
-                                newArray[idx].name = newName
-                                rideLogos = newArray
-                            }
-                        }
-                    ))
-                    Toggle("Show Name", isOn: Binding(
-                        get: {
-                            if let idx = rideLogos.firstIndex(where: { $0.id == logo.id }) {
-                                return rideLogos[idx].showName
-                            } else {
-                                return false
-                            }
-                        },
-                        set: { newValue in
-                            if let idx = rideLogos.firstIndex(where: { $0.id == logo.id }) {
-                                var newArray = rideLogos
-                                newArray[idx].showName = newValue
-                                rideLogos = newArray
-                            }
-                        }
-                    ))
-                    Button("Remove") {
-                        if let idx = rideLogos.firstIndex(where: { $0.id == logo.id }) {
-                            rideLogos.remove(at: idx)
-                            DispatchQueue.main.async {
-                                gameManager.saveGameSetup()
-                            }
-                        }
-                    }
+                TextField("Name", text: name)
+                Toggle("Show Name", isOn: showName)
+                Button("Remove", action: onRemove)
                     .foregroundColor(.red)
-                }
-                .padding(.vertical, 4)
             }
-            HStack {
-                TextField("New Ride Name", text: $newRideName)
-                    .textFieldStyle(.roundedBorder)
-                Toggle("Show Name", isOn: $showRideName)
-                Button("Add Ride") {
-                    guard !newRideName.isEmpty else { return }
-                    rideLogos.append(RideLogo(id: UUID(), imageName: "", customImageData: nil, name: newRideName, showName: showRideName, backgroundColor: CodableColor(Color.gray)))
-                    newRideName = ""
-                }
-            }
+            .padding(.vertical, 4)
         }
     }
 }
@@ -277,6 +292,167 @@ struct ScentBoxRow: View {
                 .foregroundColor(.red)
         }
         .padding(.vertical, 4)
+    }
+}
+
+struct AddRideSheet: View {
+    @Binding var isPresented: Bool
+    var onAdd: (String, Bool, Color, String, Data?) -> Void
+
+    @State private var name: String = ""
+    @State private var showName: Bool = true
+    @State private var color: Color = .gray
+    @State private var selectedAsset: String = ""
+    @State private var customImageData: Data? = nil
+    @State private var photoPickerItem: PhotosPickerItem? = nil
+    @State private var showAddCustomDialog: Bool = false
+    @State private var showPhotoPicker: Bool = false
+    @State private var showFileImporter: Bool = false
+
+    // Default assets colors correspond to RideLogo.defaultRideLogos()
+    var defaultAssets: [(name: String, image: String)] {
+        [
+            ("The Curse at Alton Manor", "altonmanor-logo"),
+            ("Gangsta Granny", "gangsta-logo"),
+            ("Hex", "hex-logo"),
+            ("Splash Landings Hotel", "splash-logo"),
+            ("Wicker Man", "wickerman-logo")
+        ]
+    }
+    
+    var logoAssetPickerView: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack {
+                ForEach(self.defaultAssets, id: \.1) { asset in
+                    Button(action: {
+                        self.selectedAsset = asset.1
+                        self.customImageData = nil
+                        // Set name to default for asset, but DO NOT set color
+                        self.name = asset.0
+                    }) {
+                        Image(asset.1)
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(width: 75, height: 75)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8)
+                                    .stroke(
+                                        self.selectedAsset == asset.1 && self.customImageData == nil
+                                            ? Color.accentColor
+                                            : .clear,
+                                        lineWidth: 3
+                                    )
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+                // Show custom image preview
+                if let customData = self.customImageData, let uiImage = UIImage(data: customData) {
+                    Image(uiImage: uiImage)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 75, height: 75)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8)
+                                .stroke(Color.accentColor, lineWidth: 3)
+                        )
+                }
+                Button(action: { showAddCustomDialog = true }) {
+                    VStack {
+                        Image(systemName: "plus")
+                            .font(.largeTitle)
+                            .frame(width: 40, height: 40)
+                        Text("Add custom")
+                            .font(.caption)
+                    }
+                    .frame(width: 75, height: 75)
+                    .background(Color.accentColor.opacity(0.1))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.vertical, 8)
+            .padding(.horizontal, 2)
+        }
+        .frame(height: 91)
+    }
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section(header: Text("Ride Logo")) {
+                    logoAssetPickerView
+                }
+                .onChange(of: photoPickerItem) { oldItem, newItem in
+                    if let newItem {
+                        Task {
+                            if let data = try? await newItem.loadTransferable(type: Data.self) {
+                                customImageData = data
+                                selectedAsset = ""
+                                photoPickerItem = nil
+                            }
+                        }
+                    }
+                }
+                .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.data], allowsMultipleSelection: false) { result in
+                    switch result {
+                    case .success(let urls):
+                        if let url = urls.first, let data = try? Data(contentsOf: url) {
+                            customImageData = data
+                            selectedAsset = ""
+                        }
+                        showFileImporter = false
+                    case .failure:
+                        showFileImporter = false
+                    }
+                }
+                Section(header: Text("Details")) {
+                    TextField("Ride Name", text: $name)
+                    Toggle("Show Name", isOn: $showName)
+                    ColorPicker("Colour", selection: $color)
+                }
+            }
+            .navigationTitle("Add New Ride")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        isPresented = false
+                        showAddCustomDialog = false
+                        showPhotoPicker = false
+                        showFileImporter = false
+                        photoPickerItem = nil
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Add") {
+                        onAdd(
+                            name,
+                            showName,
+                            color,
+                            selectedAsset,
+                            customImageData
+                        )
+                        isPresented = false
+                        showAddCustomDialog = false
+                        showPhotoPicker = false
+                        showFileImporter = false
+                        photoPickerItem = nil
+                    }
+                    .disabled(name.isEmpty || (selectedAsset.isEmpty && customImageData == nil))
+                }
+            }
+            .confirmationDialog("Add Custom Logo", isPresented: $showAddCustomDialog) {
+                Button("Upload Photo") {
+                    photoPickerItem = nil
+                    showPhotoPicker = true
+                }
+                Button("Upload File") {
+                    showFileImporter = true
+                }
+                Button("Cancel", role: .cancel) { }
+            }
+            .photosPicker(isPresented: $showPhotoPicker, selection: $photoPickerItem, matching: .images)
+        }
     }
 }
 

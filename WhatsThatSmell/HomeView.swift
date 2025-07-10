@@ -6,6 +6,7 @@ struct HomeView: View {
     @State private var animate = false
 
     @State private var tapCount = 0
+    @State private var lastTapDate: Date? = nil
     @State private var showPINOverlay = false
     @State private var enteredPIN = ""
     @State private var pinError = false
@@ -138,11 +139,18 @@ struct HomeView: View {
                             .aspectRatio(contentMode: .fit)
                             .frame(width: 100, height: 100)
                             .onTapGesture {
-                                tapCount += 1
+                                let now = Date()
+                                if let lastTap = lastTapDate, now.timeIntervalSince(lastTap) < 1.0 {
+                                    tapCount += 1
+                                } else {
+                                    tapCount = 1
+                                }
+                                lastTapDate = now
                                 if tapCount >= 3 {
                                     showPINOverlay = true
                                     authenticateBiometrically()
                                     tapCount = 0
+                                    lastTapDate = nil
                                 }
                             }
                             .padding(.top, 16)
@@ -240,6 +248,16 @@ struct HomeView: View {
         default:
             if enteredPIN.count < 4 {
                 enteredPIN.append(key)
+                if enteredPIN.count == 4 {
+                    if enteredPIN == correctPIN {
+                        withAnimation {
+                            gameManager.currentView = CurrentView.admin
+                            showPINOverlay = false
+                            pinError = false
+                            enteredPIN = ""
+                        }
+                    }
+                }
             }
         }
     }
