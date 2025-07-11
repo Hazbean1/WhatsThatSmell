@@ -4,33 +4,39 @@ struct PlayersView: View {
     @Binding var players: [Player]
     @State private var sortKey: String = "Score"
     var body: some View {
-        VStack {
-            AdminPageHeader(
-                icon: "person.3",
-                title: "Players",
-                description: "View and manage game players. Sort, edit, or review scores."
-            )
-            VStack(alignment: .leading) {
-                HStack {
-                    Text("Players")
-                        .font(.title2.bold())
-                    Spacer()
-                    Picker("Sort by", selection: $sortKey) {
-                        Text("First Name").tag("First Name")
-                        Text("Last Name").tag("Last Name")
-                        Text("Score").tag("Score")
-                    }
-                    .pickerStyle(.segmented)
-                }
-                List(sortedPlayers) { player in
+        ScrollView(.vertical) {
+            VStack {
+                AdminPageHeader(
+                    icon: "person.3",
+                    title: "Players",
+                    description: "View and manage game players. Sort, edit, or review scores."
+                )
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 16)
+                .padding(.bottom, 18)
+                VStack(alignment: .leading) {
                     HStack {
-                        Text("\(player.firstName) \(player.lastName)")
+                        Text("Players")
+                            .font(.title2.bold())
                         Spacer()
-                        Text("\(player.score)")
+                        Picker("Sort by", selection: $sortKey) {
+                            Text("First Name").tag("First Name")
+                            Text("Last Name").tag("Last Name")
+                            Text("Score").tag("Score")
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                    List(sortedPlayers) { player in
+                        HStack {
+                            Text("\(player.firstName) \(player.lastName)")
+                            Spacer()
+                            Text("\(player.score)")
+                        }
                     }
                 }
+                .padding()
             }
-            .padding()
+            .padding(.horizontal)
         }
     }
     var sortedPlayers: [Player] {
