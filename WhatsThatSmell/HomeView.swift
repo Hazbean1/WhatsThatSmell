@@ -34,6 +34,9 @@ struct HomeView: View {
     
     @State private var showNameEntry = false
 
+    @FocusState private var firstNameFieldIsFocused: Bool
+    @FocusState private var lastNameFieldIsFocused: Bool
+
     @State private var splitViewVisibility: NavigationSplitViewVisibility = .automatic
     
     @State private var playButtonPulse = false
@@ -41,6 +44,8 @@ struct HomeView: View {
     @State private var logoAnimationStates: [Int: LogoAnimationState] = [:]
     
     @State private var gradientColors: [Color] = [Color.blue, Color.purple]
+
+    @StateObject private var keyboardObserver = KeyboardObserver()
 
     private let correctPIN = "1234"
     
@@ -210,8 +215,8 @@ struct HomeView: View {
                                             .preference(key: GameLogoCenterKey.self, value: geo.frame(in: .global).midY)
                                     }
                                 )
-                                .offset(y: showNameEntry ? 50 : 0)
-                                .animation(.easeInOut(duration: 0.38), value: showNameEntry)
+                                .offset(y: (keyboardObserver.keyboardHeight > 0 && showNameEntry) ? 50 : 0)
+                                .animation(.easeInOut(duration: 0.38), value: keyboardObserver.keyboardHeight)
                                 .onTapGesture {
                                     updateGradientColors()
                                 }
@@ -224,18 +229,29 @@ struct HomeView: View {
                                             .onTapGesture {
                                                 withAnimation {
                                                     showNameEntry = false
+                                                    firstNameFieldIsFocused = false
+                                                    lastNameFieldIsFocused = false
                                                 }
                                             }
                                         VStack(spacing: 16) {
                                             TextField("First Name", text: $firstName)
                                                 .textFieldStyle(.roundedBorder)
                                                 .padding(.horizontal)
+                                                .focused($firstNameFieldIsFocused)
+                                                .submitLabel(.next)
+                                                .onSubmit {
+                                                    lastNameFieldIsFocused = true
+                                                }
                                             TextField("Last Name", text: $lastName)
                                                 .textFieldStyle(.roundedBorder)
                                                 .padding(.horizontal)
+                                                .focused($lastNameFieldIsFocused)
+                                                .submitLabel(.go)
+                                                .onSubmit {
+                                                    startGame()
+                                                }
                                             Button(action: {
-                                                gameManager.firstName = firstName
-                                                gameManager.lastName = lastName
+                                                startGame()
                                             }) {
                                                 Text("Start Game")
                                                     .font(.headline)
@@ -245,6 +261,7 @@ struct HomeView: View {
                                                     .clipShape(RoundedRectangle(cornerRadius: 12))
                                             }
                                             .padding(.horizontal)
+                                            .disabled(firstName.isEmpty || lastName.isEmpty)
                                         }
                                         .padding(.top, 8)
                                         .frame(maxWidth: 380)
@@ -283,7 +300,9 @@ struct HomeView: View {
                                         .onTapGesture {
                                             withAnimation {
                                                 showNameEntry = true
-                                                showInstructions = true
+                                            }
+                                            DispatchQueue.main.async {
+                                                firstNameFieldIsFocused = true
                                             }
                                         }
                                         .onAppear {
@@ -299,8 +318,6 @@ struct HomeView: View {
                     }
                     .frame(width: geo.size.width, height: geo.size.height)
                 }
-
-                // Removed the separate overlay for tap-dismiss of name entry
 
                 // Top-right AS logo
                 VStack {
@@ -334,6 +351,38 @@ struct HomeView: View {
                 // PIN Overlay
                 if showPINOverlay {
                     pinOverlay
+                }
+                
+                // Instructions Overlay moved here, inside main ZStack, no duplicate background/logo
+                if showInstructions {
+                    ZStack {
+                        Color.black.opacity(0.26)
+                            .ignoresSafeArea()
+                            .onTapGesture { showInstructions = false }
+                        InstructionsView {
+                            showInstructions = false
+                        }
+                        .background(.ultraThinMaterial)
+                        .overlay(
+                            VStack {
+                                HStack {
+                                    Button(action: { showInstructions = false }) {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .font(.largeTitle)
+                                            .foregroundColor(.primary)
+                                            .padding()
+                                    }
+                                    Spacer()
+                                }
+                                Spacer()
+                            }
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 0))
+                        .shadow(radius: 32)
+                        .edgesIgnoringSafeArea(.all)
+                    }
+                    .transition(.opacity)
+                    .zIndex(100)
                 }
             }
             .onAppear {
@@ -460,6 +509,15 @@ struct HomeView: View {
             }
         }
     }
+    
+    private func startGame() {
+        gameManager.firstName = firstName
+        gameManager.lastName = lastName
+        withAnimation {
+            showInstructions = true
+            showNameEntry = false
+        }
+    }
 }
 
 struct GameLogoCenterKey: PreferenceKey {
@@ -468,4 +526,3 @@ struct GameLogoCenterKey: PreferenceKey {
         value = nextValue()
     }
 }
-
