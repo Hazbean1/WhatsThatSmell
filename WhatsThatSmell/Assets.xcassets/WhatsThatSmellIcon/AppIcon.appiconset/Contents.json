@@ -1,6 +1,7 @@
 {
   "images" : [
     {
+      "filename" : "WhatsThatSmellIcon-iOS-Dark-1024x1024@1x copy 1.png",
       "idiom" : "universal",
       "platform" : "ios",
       "size" : "1024x1024"
@@ -12,6 +13,7 @@
           "value" : "dark"
         }
       ],
+      "filename" : "WhatsThatSmellIcon-iOS-Dark-1024x1024@1x copy.png",
       "idiom" : "universal",
       "platform" : "ios",
       "size" : "1024x1024"
@@ -23,6 +25,7 @@
           "value" : "tinted"
         }
       ],
+      "filename" : "WhatsThatSmellIcon-iOS-Dark-1024x1024@1x copy 2.png",
       "idiom" : "universal",
       "platform" : "ios",
       "size" : "1024x1024"
