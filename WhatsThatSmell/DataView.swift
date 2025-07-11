@@ -69,56 +69,81 @@ struct DataView: View {
                         .font(.title2.bold())
                     Spacer()
                 }
-                // Removed .padding(.top, 4) here
-                
-                .padding(.bottom, 4)
-                
-                VStack(alignment: .leading) {
-                    Text(lastSaveText)
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                        .padding(.bottom, 8)
-                        .padding(.top, 18)
-                    Button("Save Game Setup") {
-                        gameManager.saveGameSetup()
+                // --- Modernized settings card ---
+                ZStack {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(.ultraThinMaterial)
+                        .shadow(radius: 2)
+                    VStack(alignment: .leading, spacing: 18) {
+                        Text(lastSaveText)
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                        Button {
+                            gameManager.saveGameSetup()
+                        } label: {
+                            Label("Save Game Setup", systemImage: "tray.and.arrow.down")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        Button {
+                            exportFile = makeExportedFile()
+                        } label: {
+                            Label("Export Game Settings", systemImage: "square.and.arrow.up")
+                        }
+                        .buttonStyle(.bordered)
+                        Button {
+                            importFilePresented = true
+                        } label: {
+                            Label("Import Game Settings", systemImage: "square.and.arrow.down")
+                        }
+                        .buttonStyle(.bordered)
+                        if let errorMessage = importError {
+                            Text(errorMessage)
+                                .font(.footnote).bold()
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 7)
+                                .background(Capsule().fill(.red))
+                                .padding(.top, 4)
+                                .frame(maxWidth: .infinity, alignment: .center)
+                        }
                     }
-                    Button("Export Game Settings") {
-                        exportFile = makeExportedFile()
-                    }
-                    Button("Import Game Settings") {
-                        importFilePresented = true
-                    }
-                    if let errorMessage = importError {
-                        Text(errorMessage)
+                    .padding(20)
+                }
+                .padding(.vertical, 18)
+
+                // --- Modernized delete card ---
+                ZStack {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(.thinMaterial)
+                        .shadow(radius: 2)
+                    VStack(spacing: 14) {
+                        Text("Delete Game Data")
+                            .font(.headline)
                             .foregroundColor(.red)
                             .padding(.top, 4)
-                            .multilineTextAlignment(.center)
-                    }
-                }
-                
-                VStack(spacing: 12) {
-                    Divider()
-                    Text("Delete Game Data")
-                        .font(.headline)
-                        .foregroundColor(.red)
-                    Toggle("Scent Boxes", isOn: $deleteScentBoxes)
-                    Toggle("Ride Logos", isOn: $deleteRideLogos)
-                    Toggle("Winners", isOn: $deleteWinners)
-                    
-                    Button {
-                        showDeleteConfirmation = true
-                    } label: {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill((!deleteScentBoxes && !deleteRideLogos && !deleteWinners) ? Color.gray : Color.red)
-                            Text("Delete Selected Data")
-                                .foregroundColor(.white)
+                        Toggle("Scent Boxes", isOn: $deleteScentBoxes)
+                            .tint(.red)
+                        Toggle("Ride Logos", isOn: $deleteRideLogos)
+                            .tint(.red)
+                        Toggle("Winners", isOn: $deleteWinners)
+                            .tint(.red)
+                        Button {
+                            showDeleteConfirmation = true
+                        } label: {
+                            Label("Delete Selected Data", systemImage: "trash")
+                                .frame(maxWidth: .infinity, minHeight: 44)
                         }
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .buttonStyle(.borderedProminent)
+                        .tint(.red)
+                        .disabled(!deleteScentBoxes && !deleteRideLogos && !deleteWinners)
+                        .opacity((!deleteScentBoxes && !deleteRideLogos && !deleteWinners) ? 0.55 : 1.0)
+                        .padding(.top, 6)
                     }
-                    .disabled(!deleteScentBoxes && !deleteRideLogos && !deleteWinners)
+                    .padding(20)
                 }
-                .padding()
+                .padding(.bottom, 18)
+
+                // Keep the .confirmationDialog and all associated logic unchanged after this.
                 .confirmationDialog(
                     "Are you sure you want to delete the selected data? This cannot be undone.",
                     isPresented: $showDeleteConfirmation,
