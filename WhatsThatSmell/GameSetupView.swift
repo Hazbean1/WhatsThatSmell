@@ -148,14 +148,23 @@ private struct ScentBoxesSection: View {
                 Text("Scent Boxes")
                     .font(.title2.bold())
                 Spacer()
-                Toggle("Reveal Answers", isOn: $revealAnswers)
-                    .toggleStyle(.switch)
-                    .labelsHidden()
-                    .padding(.trailing, 2)
-                Text(revealAnswers ? "Hide Answers" : "Reveal Answers")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-                    .padding(.leading, 2)
+                HStack(spacing: 9) {
+                    Toggle("", isOn: $revealAnswers)
+                        .toggleStyle(.switch)
+                        .labelsHidden()
+                    ZStack(alignment: .trailing) {
+                        Text("Reveal Answers")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                            .opacity(0) // Reserve space
+                        Text(revealAnswers ? "Hide Answers" : "Reveal Answers")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                    // Reserve fixed width to prevent shift, approximate width for longer label
+                    .frame(width: 110)
+                }
             }
             .padding(.bottom, 4)
             // Reorder button
