@@ -47,37 +47,90 @@ struct DataView: View {
     @State private var importFilePresented = false
     @State private var importError: String? = nil
 
+    @State private var showDeleteConfirmation = false
+    @State private var deleteScentBoxes = false
+    @State private var deleteRideLogos = false
+    @State private var deleteWinners = false
+
     var body: some View {
-        VStack {
-            AdminPageHeader(
-                icon: "tray.full",
-                title: "Data",
-                description: "Import or export your game data. Use these tools to save or restore setups."
-            )
+        ScrollView(.vertical) {
             VStack {
-                Text(lastSaveText)
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-                    .padding(.bottom, 8)
-                Button("Save Game Setup") {
-                    gameManager.saveGameSetup()
+                AdminPageHeader(
+                    icon: "tray.full",
+                    title: "Data",
+                    description: "Import or export your game data. Use these tools to save or restore setups."
+                )
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 16)
+                .padding(.bottom, 18)
+                
+                HStack {
+                    Text("Game Data Management")
+                        .font(.title2.bold())
+                    Spacer()
                 }
-                .padding()
-                Button("Export Game Settings") {
-                    exportFile = makeExportedFile()
+                // Removed .padding(.top, 4) here
+                
+                .padding(.bottom, 4)
+                
+                VStack(alignment: .leading) {
+                    Text(lastSaveText)
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                        .padding(.bottom, 8)
+                        .padding(.top, 18)
+                    Button("Save Game Setup") {
+                        gameManager.saveGameSetup()
+                    }
+                    Button("Export Game Settings") {
+                        exportFile = makeExportedFile()
+                    }
+                    Button("Import Game Settings") {
+                        importFilePresented = true
+                    }
+                    if let errorMessage = importError {
+                        Text(errorMessage)
+                            .foregroundColor(.red)
+                            .padding(.top, 4)
+                            .multilineTextAlignment(.center)
+                    }
                 }
-                .padding()
-                Button("Import Game Settings") {
-                    importFilePresented = true
-                }
-                .padding()
-                if let errorMessage = importError {
-                    Text(errorMessage)
+                
+                VStack(spacing: 12) {
+                    Divider()
+                    Text("Delete Game Data")
+                        .font(.headline)
                         .foregroundColor(.red)
-                        .padding(.top, 4)
-                        .multilineTextAlignment(.center)
+                    Toggle("Scent Boxes", isOn: $deleteScentBoxes)
+                    Toggle("Ride Logos", isOn: $deleteRideLogos)
+                    Toggle("Winners", isOn: $deleteWinners)
+                    
+                    Button {
+                        showDeleteConfirmation = true
+                    } label: {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill((!deleteScentBoxes && !deleteRideLogos && !deleteWinners) ? Color.gray : Color.red)
+                            Text("Delete Selected Data")
+                                .foregroundColor(.white)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .disabled(!deleteScentBoxes && !deleteRideLogos && !deleteWinners)
+                }
+                .padding()
+                .confirmationDialog(
+                    "Are you sure you want to delete the selected data? This cannot be undone.",
+                    isPresented: $showDeleteConfirmation,
+                    titleVisibility: .visible
+                ) {
+                    Button("Delete", role: .destructive) {
+                        deleteSelectedData()
+                    }
+                    Button("Cancel", role: .cancel) { }
                 }
             }
+            .padding(.horizontal)
         }
         .fileExporter(
             isPresented: Binding(
@@ -152,6 +205,21 @@ struct DataView: View {
         } else {
             return GameSetupExportFile(data: Data())
         }
+    }
+
+    private func deleteSelectedData() {
+        if deleteScentBoxes {
+            gameManager.scentBoxes = []
+        }
+        if deleteRideLogos {
+            gameManager.rideLogos = []
+        }
+        if deleteWinners {
+            gameManager.winners = []
+        }
+        gameManager.saveGameSetup()
+        importError = nil
+        showDeleteConfirmation = false
     }
 }
 

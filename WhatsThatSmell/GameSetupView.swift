@@ -29,6 +29,7 @@ struct GameSetupView: View {
                     description: "Configure your game by selecting which rides will appear in the game and assigning physical scent boxes to each one. This setup determines how the game board and scent cards will behave during gameplay."
                 )
                 .frame(maxWidth: .infinity, alignment: .leading)
+                
                 .padding(.bottom, 18)
 
                 ScentBoxesSection(
