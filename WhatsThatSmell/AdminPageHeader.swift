@@ -19,21 +19,22 @@ struct AdminPageHeader: View {
         VStack(spacing: 12) {
             Image(systemName: icon)
                 .font(.system(size: 40, weight: .bold))
-                .foregroundColor(.accentColor)
+                .foregroundStyle(.tint)
                 .frame(maxWidth: .infinity)
                 .padding(.top, 20)
             Text(title)
                 .font(.title.bold())
+                .foregroundStyle(.primary)
                 .multilineTextAlignment(.center)
             Text(description)
                 .font(.body)
-                .foregroundColor(.secondary)
+                .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 18)
             if let linkText, let linkURL {
                 Link(linkText, destination: linkURL)
                     .font(.callout.bold())
-                    .foregroundColor(.blue)
+                    .foregroundStyle(.tint)
                     .padding(.bottom, 20)
             } else {
                 Spacer(minLength: 20)
@@ -41,8 +42,7 @@ struct AdminPageHeader: View {
         }
         .background(
             RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(Color.white)
-                .background(.ultraThinMaterial)
+                .fill(.ultraThinMaterial)
         )
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .padding(.horizontal)
