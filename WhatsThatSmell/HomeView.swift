@@ -217,51 +217,60 @@ struct HomeView: View {
 
                             ZStack {
                                 if showNameEntry {
-                                    VStack(spacing: 16) {
-                                        TextField("First Name", text: $firstName)
-                                            .textFieldStyle(.roundedBorder)
+                                    ZStack {
+                                        Color.black.opacity(0.001)
+                                            .ignoresSafeArea()
+                                            .onTapGesture {
+                                                withAnimation {
+                                                    showNameEntry = false
+                                                }
+                                            }
+                                        VStack(spacing: 16) {
+                                            TextField("First Name", text: $firstName)
+                                                .textFieldStyle(.roundedBorder)
+                                                .padding(.horizontal)
+                                            TextField("Last Name", text: $lastName)
+                                                .textFieldStyle(.roundedBorder)
+                                                .padding(.horizontal)
+                                            Button(action: {
+                                                gameManager.firstName = firstName
+                                                gameManager.lastName = lastName
+                                            }) {
+                                                Text("Start Game")
+                                                    .font(.headline)
+                                                    .frame(maxWidth: .infinity)
+                                                    .padding()
+                                                    .background(.ultraThinMaterial)
+                                                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                                            }
                                             .padding(.horizontal)
-                                        TextField("Last Name", text: $lastName)
-                                            .textFieldStyle(.roundedBorder)
-                                            .padding(.horizontal)
-                                        Button(action: {
-                                            gameManager.firstName = firstName
-                                            gameManager.lastName = lastName
-                                        }) {
-                                            Text("Start Game")
-                                                .font(.headline)
-                                                .frame(maxWidth: .infinity)
-                                                .padding()
-                                                .background(.ultraThinMaterial)
-                                                .clipShape(RoundedRectangle(cornerRadius: 12))
                                         }
-                                        .padding(.horizontal)
+                                        .padding(.top, 8)
+                                        .frame(maxWidth: 380)
+                                        .padding()
+                                        .background(
+                                            ZStack {
+                                                RoundedRectangle(cornerRadius: 34, style: .continuous)
+                                                    .fill(.ultraThinMaterial)
+                                                RoundedRectangle(cornerRadius: 34, style: .continuous)
+                                                    .stroke(LinearGradient(
+                                                        gradient: Gradient(colors: [Color.white.opacity(0.38), Color.white.opacity(0.1)]),
+                                                        startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.5)
+                                                RoundedRectangle(cornerRadius: 34, style: .continuous)
+                                                    .strokeBorder(Color.white.opacity(0.12), lineWidth: 6)
+                                                    .blur(radius: 1)
+                                                    .offset(y: 2)
+                                            }
+                                        )
+                                        .cornerRadius(34)
+                                        .shadow(color: Color.black.opacity(0.09), radius: 18, y: 8)
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 34, style: .continuous)
+                                                .stroke(Color.white.opacity(0.08), lineWidth: 1)
+                                        )
+                                        .padding(.horizontal, 20)
+                                        .onTapGesture { /* absorb taps */ }
                                     }
-                                    .padding(.top, 8)
-                                    .frame(maxWidth: 380)
-                                    .padding()
-                                    .background(
-                                        ZStack {
-                                            RoundedRectangle(cornerRadius: 34, style: .continuous)
-                                                .fill(.ultraThinMaterial)
-                                            RoundedRectangle(cornerRadius: 34, style: .continuous)
-                                                .stroke(LinearGradient(
-                                                    gradient: Gradient(colors: [Color.white.opacity(0.38), Color.white.opacity(0.1)]),
-                                                    startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.5)
-                                            RoundedRectangle(cornerRadius: 34, style: .continuous)
-                                                .strokeBorder(Color.white.opacity(0.12), lineWidth: 6)
-                                                .blur(radius: 1)
-                                                .offset(y: 2)
-                                        }
-                                    )
-                                    .cornerRadius(34)
-                                    .shadow(color: Color.black.opacity(0.09), radius: 18, y: 8)
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 34, style: .continuous)
-                                            .stroke(Color.white.opacity(0.08), lineWidth: 1)
-                                    )
-                                    .padding(.horizontal, 20)
-                                    .onTapGesture { /* absorb taps */ }
                                 } else {
                                     Image("playButton")
                                         .resizable()
@@ -290,15 +299,7 @@ struct HomeView: View {
                     .frame(width: geo.size.width, height: geo.size.height)
                 }
 
-                if showNameEntry {
-                    Color.black.opacity(0.001)
-                        .ignoresSafeArea()
-                        .onTapGesture {
-                            withAnimation {
-                                showNameEntry = false
-                            }
-                        }
-                }
+                // Removed the separate overlay for tap-dismiss of name entry
 
                 // Top-right AS logo
                 VStack {
