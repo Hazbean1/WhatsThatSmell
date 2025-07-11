@@ -199,6 +199,7 @@ struct HomeView: View {
                             Image("gameLogo")
                                 .resizable()
                                 .scaledToFit()
+                                .scaleEffect(1.13, anchor: .center)
                                 .frame(minHeight: 160, maxHeight: 360)
                                 .layoutPriority(1)
                                 .scaleEffect(animate ? 1 : 0.8)
@@ -467,3 +468,4 @@ struct GameLogoCenterKey: PreferenceKey {
         value = nextValue()
     }
 }
+
