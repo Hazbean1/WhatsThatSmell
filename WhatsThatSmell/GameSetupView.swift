@@ -152,7 +152,7 @@ private struct ScentBoxesSection: View {
                     .toggleStyle(.switch)
                     .labelsHidden()
                     .padding(.trailing, 2)
-                Text("Reveal Answers")
+                Text(revealAnswers ? "Hide Answers" : "Reveal Answers")
                     .font(.subheadline)
                     .foregroundColor(.secondary)
                     .padding(.leading, 2)
@@ -173,23 +173,24 @@ private struct ScentBoxesSection: View {
             .padding(.bottom, 2)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 24) {
-                    ForEach($scentBoxes) { $box in
+                    ForEach(scentBoxes.indices, id: \.self) { idx in
                         ScentBoxRow(
-                            box: $box,
+                            box: $scentBoxes[idx],
                             rideChoices: rideChoices,
                             onRemove: {
-                                if let index = scentBoxes.firstIndex(where: { $0.id == box.id }) {
+                                if let index = scentBoxes.firstIndex(where: { $0.id == scentBoxes[idx].id }) {
                                     scentBoxes.remove(at: index)
                                 }
                             },
                             onCancelNewBox: {
                                 // Instead of immediate removal, delay removal until sheet is dismissed
-                                pendingRemoveBoxID = box.id
+                                pendingRemoveBoxID = scentBoxes[idx].id
                                 editingNewBoxID = nil
                             },
                             editingNewBoxID: $editingNewBoxID,
                             revealAnswers: revealAnswers
                         )
+                        .padding(.leading, idx == 0 ? 10 : 0)
                     }
                     AddScentBoxCard {
                         let newID = UUID()
@@ -202,6 +203,7 @@ private struct ScentBoxesSection: View {
                 // Remove any vertical padding here; use contentMargins instead
             }
             .contentMargins(.vertical, 14)
+
             Divider().padding(.vertical)
         }
         .onChange(of: editingNewBoxID) { _, newValue in
@@ -668,6 +670,7 @@ private struct RideLogosSection: View {
                             }
                         )
                         .frame(width: 170, height: 220)
+                        .padding(.leading, idx == 0 ? 10 : 0)
                     }
                     AddRideCard {
                         showAddRideSheet = true
@@ -677,6 +680,7 @@ private struct RideLogosSection: View {
                 // Remove any vertical padding here; use contentMargins instead
             }
             .contentMargins(.vertical, 14)
+            
 
             .sheet(isPresented: $showAddRideSheet) {
                 AddRideSheet(
