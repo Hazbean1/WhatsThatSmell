@@ -6,7 +6,7 @@ struct WhatsThatSmellApp: App {
 
     var body: some Scene {
         WindowGroup {
-            HomeView()
+            ContentView()
                 .environmentObject(gameManager)
         }
     }

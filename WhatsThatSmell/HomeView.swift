@@ -17,6 +17,7 @@ private struct LogoAnimationState {
 
 struct HomeView: View {
     @EnvironmentObject var gameManager: GameManager
+    @Binding var showInstructions: Bool
     @State private var animate = false
 
     @State private var tapCount = 0
@@ -270,7 +271,10 @@ struct HomeView: View {
                                         .animation(Animation.easeInOut(duration: 1.2).repeatForever(autoreverses: true), value: playButtonPulse)
                                         .padding(.top, -80)
                                         .onTapGesture {
-                                            withAnimation { showNameEntry = true }
+                                            withAnimation {
+                                                showNameEntry = true
+                                                showInstructions = true
+                                            }
                                         }
                                         .onAppear {
                                             playButtonPulse = false
@@ -462,4 +466,3 @@ struct GameLogoCenterKey: PreferenceKey {
         value = nextValue()
     }
 }
-
