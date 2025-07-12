@@ -2,43 +2,44 @@ import SwiftUI
 
 struct CountdownView: View {
     @State private var countdownStep = 0
-    let steps = ["3", "2", "1", "Sniff!"]
+    let stepImages = ["countdown3", "countdown2", "countdown1", "countdownSniff"]
     let onCountdownComplete: () -> Void
-    
-    init(onCountdownComplete: @escaping () -> Void) {
-        self.onCountdownComplete = onCountdownComplete
-    }
-    
-    var body: some View {
-        ZStack {
-            Color.black.opacity(0.8)
-                .ignoresSafeArea()
 
-            Text(steps[countdownStep])
-                .font(.system(size: 80, weight: .bold))
-                .foregroundStyle(.white)
+    var body: some View {
+        VStack {
+            Spacer()
+            
+            Image(stepImages[countdownStep])
+                .resizable()
+                .scaledToFit()
+                .frame(maxWidth: 320, maxHeight: 320)
                 .transition(.scale)
                 .id(countdownStep)
+            
+            Spacer()
         }
-        .onAppear(perform: startCountdown)
-        .animation(.easeInOut, value: countdownStep)
+        .onAppear {
+            startCountdown()
+        }
     }
-    
+
     private func startCountdown() {
-        advanceStep()
-    }
-    
-    private func advanceStep() {
-        if countdownStep < steps.count - 1 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+        if countdownStep < stepImages.count - 1 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                 countdownStep += 1
-                advanceStep()
+                startCountdown()
             }
         } else {
-            // Wait a beat before calling completion
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+            // countdownStep == stepImages.count - 1, show last image for 1 second then complete
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                 onCountdownComplete()
             }
         }
+    }
+}
+
+struct CountdownView_Previews: PreviewProvider {
+    static var previews: some View {
+        CountdownView(onCountdownComplete: {})
     }
 }
