@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXFileReference section */
+		4A9B87762E22ED05001E7BF1 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		4A9B87782E22ED18001E7BF1 /* Info 2.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info 2.plist"; sourceTree = "<group>"; };
+		4A9B877A2E22ED29001E7BF1 /* Info 3.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info 3.plist"; sourceTree = "<group>"; };
 		4AD624D72E229AEB007756BD /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		4AE2A2CC2E1E917000402270 /* WhatsThatSmell.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = WhatsThatSmell.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -15,6 +18,7 @@
 		4A96E2702E22C89B00C5F8DB /* Exceptions for "WhatsThatSmell" folder in "WhatsThatSmell" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				"Game Mode/Info 2.plist",
 				"Game Mode/Info.plist",
 			);
 			target = 4AE2A2CB2E1E917000402270 /* WhatsThatSmell */;
@@ -49,6 +53,9 @@
 				4AE2A2CE2E1E917000402270 /* WhatsThatSmell */,
 				4AE2A2CD2E1E917000402270 /* Products */,
 				4AD624D72E229AEB007756BD /* Info.plist */,
+				4A9B87762E22ED05001E7BF1 /* Info.plist */,
+				4A9B87782E22ED18001E7BF1 /* Info 2.plist */,
+				4A9B877A2E22ED29001E7BF1 /* Info 3.plist */,
 			);
 			sourceTree = "<group>";
 		};

@@ -175,9 +175,13 @@ struct DataView: View {
         ) { result in
             switch result {
             case .success(let urls):
-                if let url = urls.first, let data = try? Data(contentsOf: url) {
-                    let decoder = JSONDecoder()
+                if let url = urls.first {
+                    print("Importing from url: \(url)")
+                    let didAccess = url.startAccessingSecurityScopedResource()
+                    defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
                     do {
+                        let data = try Data(contentsOf: url)
+                        let decoder = JSONDecoder()
                         let setup = try decoder.decode(GameSetup.self, from: data)
                         // Update gameManager properties with imported data
                         gameManager.scentBoxes = setup.scentBoxes
@@ -190,6 +194,7 @@ struct DataView: View {
                         gameManager.lastSaveDate = Date()
                         importError = nil
                     } catch {
+                        print("Import failed: \(error.localizedDescription)")
                         importError = "Import failed: \(error.localizedDescription)"
                     }
                 } else {
