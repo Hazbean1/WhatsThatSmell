@@ -24,6 +24,13 @@ struct GamePlayView: View {
     @State private var fixedCardHeight: CGFloat? = nil
     @State private var fixedCardWidth: CGFloat? = nil
 
+    // Move history struct for undo support
+    private struct MoveRecord {
+        let previousAssignments: [UUID: UUID]
+        let description: String
+    }
+    @State private var moveHistory: [MoveRecord] = []
+    
     private let cardsPerRow = 7
 
     private var backgroundGradientColors: [Color] {
@@ -150,11 +157,14 @@ struct GamePlayView: View {
                                             .onTapGesture {
                                                 withAnimation {
                                                     if let selectedCard = selectedCardID {
-                                                        // Assign selectedCard to this box
+                                                        // Record move before assignment
+                                                        moveHistory.append(MoveRecord(previousAssignments: cardAssignments, description: "Assign card to box"))
                                                         cardAssignments[box.id] = selectedCard
-                                                        // Clear selections
                                                         selectedCardID = nil
                                                         selectedBoxID = nil
+                                                        // After change update undo/reset states
+                                                        canUndo = true
+                                                        canReset = !cardAssignments.isEmpty
                                                     } else {
                                                         // Toggle selection of box
                                                         if selectedBoxID == box.id {
@@ -173,9 +183,14 @@ struct GamePlayView: View {
                                                                 withAnimation(.easeInOut(duration: 0.25)) {
                                                                     // Only assign if not already assigned to a box
                                                                     if !(cardAssignments.values.contains(uuid)) {
+                                                                        // Record move before assignment
+                                                                        moveHistory.append(MoveRecord(previousAssignments: cardAssignments, description: "Assign card to box via drop"))
                                                                         cardAssignments[box.id] = uuid
                                                                         selectedCardID = nil
                                                                         selectedBoxID = nil
+                                                                        // After change update undo/reset states
+                                                                        canUndo = true
+                                                                        canReset = !cardAssignments.isEmpty
                                                                     }
                                                                     // else: could add shake/fade animation for invalid drop
                                                                 }
@@ -199,11 +214,16 @@ struct GamePlayView: View {
                                                 // Double tap to unassign the card from the box with animation
                                                 .onTapGesture(count: 2) {
                                                     withAnimation(.easeInOut(duration: 0.25)) {
+                                                        // Record move before unassignment
+                                                        moveHistory.append(MoveRecord(previousAssignments: cardAssignments, description: "Unassign card via double tap"))
                                                         cardAssignments[box.id] = nil
                                                         // Clear selection if this card was selected
                                                         if selectedCardID == assignedCardID {
                                                             selectedCardID = nil
                                                         }
+                                                        // After change update undo/reset states
+                                                        canUndo = true
+                                                        canReset = !cardAssignments.isEmpty
                                                     }
                                                 }
                                                 // Both drag-out and double-tap unassign the card
@@ -258,10 +278,14 @@ struct GamePlayView: View {
                                             Button {
                                                 withAnimation(.easeInOut(duration: 0.3)) {
                                                     if let selectedBox = selectedBoxID {
-                                                        // Assign tapped card to selected box
+                                                        // Record move before assignment
+                                                        moveHistory.append(MoveRecord(previousAssignments: cardAssignments, description: "Assign card to box"))
                                                         cardAssignments[selectedBox] = logo.id
                                                         selectedCardID = nil
                                                         selectedBoxID = nil
+                                                        // After change update undo/reset states
+                                                        canUndo = true
+                                                        canReset = !cardAssignments.isEmpty
                                                     } else {
                                                         if selectedCardID == logo.id {
                                                             selectedCardID = nil
@@ -294,10 +318,14 @@ struct GamePlayView: View {
                                                 Button {
                                                     withAnimation(.easeInOut(duration: 0.3)) {
                                                         if let selectedBox = selectedBoxID {
-                                                            // Assign tapped card to selected box
+                                                            // Record move before assignment
+                                                            moveHistory.append(MoveRecord(previousAssignments: cardAssignments, description: "Assign card to box"))
                                                             cardAssignments[selectedBox] = logo.id
                                                             selectedCardID = nil
                                                             selectedBoxID = nil
+                                                            // After change update undo/reset states
+                                                            canUndo = true
+                                                            canReset = !cardAssignments.isEmpty
                                                         } else {
                                                             if selectedCardID == logo.id {
                                                                 selectedCardID = nil
@@ -337,9 +365,14 @@ struct GamePlayView: View {
                                             Button {
                                                 withAnimation(.easeInOut(duration: 0.3)) {
                                                     if let selectedBox = selectedBoxID {
+                                                        // Record move before assignment
+                                                        moveHistory.append(MoveRecord(previousAssignments: cardAssignments, description: "Assign card to box"))
                                                         cardAssignments[selectedBox] = logo.id
                                                         selectedCardID = nil
                                                         selectedBoxID = nil
+                                                        // After change update undo/reset states
+                                                        canUndo = true
+                                                        canReset = !cardAssignments.isEmpty
                                                     } else {
                                                         if selectedCardID == logo.id {
                                                             selectedCardID = nil
@@ -371,9 +404,14 @@ struct GamePlayView: View {
                                             Button {
                                                 withAnimation(.easeInOut(duration: 0.3)) {
                                                     if let selectedBox = selectedBoxID {
+                                                        // Record move before assignment
+                                                        moveHistory.append(MoveRecord(previousAssignments: cardAssignments, description: "Assign card to box"))
                                                         cardAssignments[selectedBox] = logo.id
                                                         selectedCardID = nil
                                                         selectedBoxID = nil
+                                                        // After change update undo/reset states
+                                                        canUndo = true
+                                                        canReset = !cardAssignments.isEmpty
                                                     } else {
                                                         if selectedCardID == logo.id {
                                                             selectedCardID = nil
@@ -444,7 +482,18 @@ struct GamePlayView: View {
 
                 HStack(spacing: 10) {
                     Button(action: {
-                        // Undo logic (stub)
+                        // Undo logic: revert to previous assignments
+                        if let lastMove = moveHistory.popLast() {
+                            withAnimation(.easeInOut(duration: 0.3)) {
+                                cardAssignments = lastMove.previousAssignments
+                            }
+                            // Update undo/reset states
+                            canUndo = !moveHistory.isEmpty
+                            canReset = !cardAssignments.isEmpty
+                            // Clear selections because state changed
+                            selectedCardID = nil
+                            selectedBoxID = nil
+                        }
                     }) {
                         Text("Undo")
                             .font(.body.bold())
@@ -461,8 +510,14 @@ struct GamePlayView: View {
                     .disabled(!canUndo)
 
                     Button(action: {
-                        // Reset logic executed directly
-                        canUndo = false
+                        // Reset logic executed directly, record current state first
+                        moveHistory.append(MoveRecord(previousAssignments: cardAssignments, description: "Reset"))
+                        withAnimation(.easeInOut(duration: 0.3)) {
+                            cardAssignments.removeAll()
+                            selectedCardID = nil
+                            selectedBoxID = nil
+                        }
+                        canUndo = true
                         canReset = false
                     }) {
                         Text("Reset")
@@ -499,6 +554,9 @@ struct GamePlayView: View {
                     }
                 }
             }
+            // Update canUndo/canReset initial states on appear
+            canUndo = !moveHistory.isEmpty
+            canReset = !cardAssignments.isEmpty
         }
         .onDisappear {
             timer?.invalidate()
@@ -600,4 +658,3 @@ private struct RideLogoCard: View {
     ]
     return GamePlayView().environmentObject(manager)
 }
-
