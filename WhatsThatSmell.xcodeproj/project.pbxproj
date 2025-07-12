@@ -11,9 +11,22 @@
 		4AE2A2CC2E1E917000402270 /* WhatsThatSmell.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = WhatsThatSmell.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		4A96E2702E22C89B00C5F8DB /* Exceptions for "WhatsThatSmell" folder in "WhatsThatSmell" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				"Game Mode/Info.plist",
+			);
+			target = 4AE2A2CB2E1E917000402270 /* WhatsThatSmell */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		4AE2A2CE2E1E917000402270 /* WhatsThatSmell */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				4A96E2702E22C89B00C5F8DB /* Exceptions for "WhatsThatSmell" folder in "WhatsThatSmell" target */,
+			);
 			path = WhatsThatSmell;
 			sourceTree = "<group>";
 		};
