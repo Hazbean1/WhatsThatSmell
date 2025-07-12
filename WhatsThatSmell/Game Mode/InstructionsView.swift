@@ -47,8 +47,6 @@ struct InstructionsView: View {
                             .padding(.top, 8)
                     }
                     .padding(.vertical, 24)
-                    .padding(.bottom, keyboardObserver.keyboardHeight)
-                    .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { firstNameFocused = true } }
                 } else {
                     VStack(spacing: 28) {
                         Text("How to Play")
@@ -70,9 +68,10 @@ struct InstructionsView: View {
                 }
                 Spacer()
             }
+            .padding(.bottom, keyboardObserver.keyboardHeight)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func submitName() {

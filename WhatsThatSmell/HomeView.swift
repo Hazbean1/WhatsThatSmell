@@ -271,6 +271,7 @@ struct HomeView: View {
                     pinOverlay
                 }
             }
+            .ignoresSafeArea(.keyboard)
             .fullScreenCover(isPresented: $showInstructions) {
                 InstructionsView()
             }
