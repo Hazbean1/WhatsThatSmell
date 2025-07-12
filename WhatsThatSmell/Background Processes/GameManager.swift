@@ -49,6 +49,7 @@ struct GameSetup: @preconcurrency Codable {
     var winners: [Winner]
     var timerEnabled: Bool
     var timerDuration: Double
+    var gameMode: String = "Stage"
     
     nonisolated enum CodingKeys: String, CodingKey {
         case scentBoxes
@@ -56,14 +57,16 @@ struct GameSetup: @preconcurrency Codable {
         case winners
         case timerEnabled
         case timerDuration
+        case gameMode
     }
     
-    init(scentBoxes: [ScentBox], rideLogos: [RideLogo], winners: [Winner], timerEnabled: Bool = true, timerDuration: Double = 60) {
+    init(scentBoxes: [ScentBox], rideLogos: [RideLogo], winners: [Winner], timerEnabled: Bool = true, timerDuration: Double = 60, gameMode: String = "Stage") {
         self.scentBoxes = scentBoxes
         self.rideLogos = rideLogos
         self.winners = winners
         self.timerEnabled = timerEnabled
         self.timerDuration = timerDuration
+        self.gameMode = gameMode
     }
     
     init(from decoder: Decoder) throws {
@@ -73,6 +76,7 @@ struct GameSetup: @preconcurrency Codable {
         winners = try container.decode([Winner].self, forKey: .winners)
         timerEnabled = (try? container.decode(Bool.self, forKey: .timerEnabled)) ?? true
         timerDuration = (try? container.decode(Double.self, forKey: .timerDuration)) ?? 60
+        gameMode = (try? container.decode(String.self, forKey: .gameMode)) ?? "Stage"
     }
     
     func encode(to encoder: Encoder) throws {
@@ -82,6 +86,7 @@ struct GameSetup: @preconcurrency Codable {
         try container.encode(winners, forKey: .winners)
         try container.encode(timerEnabled, forKey: .timerEnabled)
         try container.encode(timerDuration, forKey: .timerDuration)
+        try container.encode(gameMode, forKey: .gameMode)
     }
 }
 
@@ -128,6 +133,7 @@ class GameManager: ObservableObject {
     
     @Published var timerEnabled: Bool = true
     @Published var timerDuration: Double = 60
+    @Published var gameMode: String = "Stage"
     
     private var cancellables = Set<AnyCancellable>()
     
@@ -228,7 +234,7 @@ class GameManager: ObservableObject {
             logosToSave.append(mutableLogo)
         }
         
-        let setup = GameSetup(scentBoxes: scentBoxes, rideLogos: logosToSave, winners: winners, timerEnabled: timerEnabled, timerDuration: timerDuration)
+        let setup = GameSetup(scentBoxes: scentBoxes, rideLogos: logosToSave, winners: winners, timerEnabled: timerEnabled, timerDuration: timerDuration, gameMode: gameMode)
         do {
             let data = try JSONEncoder().encode(setup)
             UserDefaults.standard.set(data, forKey: "gameSetup")
@@ -268,6 +274,9 @@ class GameManager: ObservableObject {
             // Load timerEnabled and timerDuration from GameSetup
             timerEnabled = setup.timerEnabled
             timerDuration = setup.timerDuration
+            
+            // Load gameMode from GameSetup, default to "Stage" if missing
+            gameMode = setup.gameMode
             
             // lastSaveDate is not part of GameSetup anymore, so do not set here
         } catch {

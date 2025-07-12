@@ -32,7 +32,6 @@ struct AdminView: View {
     @State private var selection: AdminSection = .gameSetup
     @State private var players: [Player] = []
     @State private var winners: [Winner] = []
-    @State private var gameMode: String = "Stage"
     @State private var adminPIN: String = "1234"
     @State private var showLogoPicker = false
     /// Closure to be called when exiting the admin screen.
@@ -108,7 +107,7 @@ struct AdminView: View {
                     case .data:
                         DataView(gameManager: gameManager)
                     case .options:
-                        OptionsView(timerEnabled: $gameManager.timerEnabled, timerDuration: $gameManager.timerDuration, gameMode: $gameMode, adminPIN: $adminPIN, branding: $branding)
+                        OptionsView(timerEnabled: $gameManager.timerEnabled, timerDuration: $gameManager.timerDuration, adminPIN: $adminPIN, branding: $branding)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

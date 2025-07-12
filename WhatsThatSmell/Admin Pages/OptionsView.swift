@@ -3,9 +3,9 @@ import SwiftUI
 struct OptionsView: View {
     @Binding var timerEnabled: Bool
     @Binding var timerDuration: Double
-    @Binding var gameMode: String
     @Binding var adminPIN: String
     @Binding var branding: Branding
+    @EnvironmentObject var gameManager: GameManager
 
     var body: some View {
         ScrollView(.vertical) {
@@ -31,7 +31,7 @@ struct OptionsView: View {
                             Text("\(Int(timerDuration))s")
                         }
                     }
-                    Picker("Game Mode", selection: $gameMode) {
+                    Picker("Game Mode", selection: $gameManager.gameMode) {
                         Text("Stage").tag("Stage")
                         Text("Party").tag("Party")
                     }

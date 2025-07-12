@@ -50,23 +50,129 @@ struct InstructionsView: View {
                     }
                     .padding(.vertical, 24)
                 } else {
-                    VStack(spacing: 28) {
-                        Text("How to Play")
-                            .font(.largeTitle.bold())
-                        Text("Smell each scent... Match... Drag or tap... Submit...")
-                            .multilineTextAlignment(.center)
-                            .font(.title3)
-                            .foregroundColor(.secondary)
-                            .padding(.horizontal, 32)
-                        Button("Start Game") { showCountdown = true }
-                            .font(.headline)
-                            .frame(maxWidth: 200)
-                            .padding()
-                            .background(Color.accentColor)
-                            .foregroundColor(.white)
-                            .cornerRadius(14)
+                    // Wrap instructions content in a glassy background container
+                    ZStack {
+                        // Background glass effect with corner radius
+                        RoundedRectangle(cornerRadius: 32, style: .continuous)
+                            .fill(.ultraThinMaterial)
+                        VStack(spacing: 28) {
+                            Text("How to Play")
+                                .font(.largeTitle.bold())
+                                .padding(.top, 8)
+                            Text("Match each mysterious scent to the correct ride or attraction!")
+                            if gameManager.timerEnabled {
+                                Text("Can you sniff out every answer before time runs out?")
+                                    .multilineTextAlignment(.center)
+                                    .font(.title3)
+                                    .foregroundColor(.secondary)
+                                    .padding(.horizontal, 32)
+                            }
+
+                            VStack(spacing: 28) {
+                                VStack(spacing: 4) {
+                                    Image(systemName: "nose")
+                                        .font(.system(size: 36))
+                                        .foregroundColor(.accentColor)
+                                        .frame(maxWidth: .infinity, alignment: .center)
+                                    Text("Sniff each scent box!")
+                                        .font(.headline)
+                                        .multilineTextAlignment(.center)
+                                        .frame(maxWidth: .infinity, alignment: .center)
+                                    Text("Decide which ride or attraction you think it matches.")
+                                        .font(.subheadline)
+                                        .foregroundColor(.secondary)
+                                        .multilineTextAlignment(.center)
+                                        .frame(maxWidth: .infinity, alignment: .center)
+                                }
+
+                                VStack(spacing: 4) {
+                                    Image(systemName: "hand.tap")
+                                        .font(.system(size: 36))
+                                        .foregroundColor(.accentColor)
+                                        .frame(maxWidth: .infinity, alignment: .center)
+                                    Text("Assign rides to boxes")
+                                        .font(.headline)
+                                        .multilineTextAlignment(.center)
+                                        .frame(maxWidth: .infinity, alignment: .center)
+                                    Text("Tap a ride logo, then tap a box — or tap a box then a ride logo — to assign your guess.")
+                                        .font(.subheadline)
+                                        .foregroundColor(.secondary)
+                                        .multilineTextAlignment(.center)
+                                        .frame(maxWidth: .infinity, alignment: .center)
+                                }
+
+                                VStack(spacing: 4) {
+                                    Image(systemName: "arrow.uturn.left")
+                                        .font(.system(size: 36))
+                                        .foregroundColor(.accentColor)
+                                        .frame(maxWidth: .infinity, alignment: .center)
+                                    Text("Change your mind?")
+                                        .font(.headline)
+                                        .multilineTextAlignment(.center)
+                                        .frame(maxWidth: .infinity, alignment: .center)
+                                    Text("Double-tap an assigned ride to unassign it from a box. Or use the Undo button.")
+                                        .font(.subheadline)
+                                        .foregroundColor(.secondary)
+                                        .multilineTextAlignment(.center)
+                                        .frame(maxWidth: .infinity, alignment: .center)
+                                }
+
+                                VStack(spacing: 4) {
+                                    Image(systemName: "checkmark.seal")
+                                        .font(.system(size: 36))
+                                        .foregroundColor(.accentColor)
+                                        .frame(maxWidth: .infinity, alignment: .center)
+                                    Text("Submit when you're ready!")
+                                        .font(.headline)
+                                        .multilineTextAlignment(.center)
+                                        .frame(maxWidth: .infinity, alignment: .center)
+                                    if gameManager.gameMode == "Party" {
+                                        Text("You'll see your results at the end.")
+                                            .font(.subheadline)
+                                            .foregroundColor(.secondary)
+                                            .multilineTextAlignment(.center)
+                                            .frame(maxWidth: .infinity, alignment: .center)
+                                    } else {
+                                        Text("The results will be revealed later. Good luck!")
+                                            .font(.subheadline)
+                                            .foregroundColor(.secondary)
+                                            .multilineTextAlignment(.center)
+                                            .frame(maxWidth: .infinity, alignment: .center)
+                                    }
+                                }
+
+                                if gameManager.timerEnabled {
+                                    VStack(spacing: 4) {
+                                        Image(systemName: "timer")
+                                            .font(.system(size: 36))
+                                            .foregroundColor(.accentColor)
+                                            .frame(maxWidth: .infinity, alignment: .center)
+                                        Text("Time limit: \(Int(gameManager.timerDuration)) seconds")
+                                            .font(.headline)
+                                            .multilineTextAlignment(.center)
+                                            .frame(maxWidth: .infinity, alignment: .center)
+                                        Text("Try to finish before the timer runs out!")
+                                            .font(.subheadline)
+                                            .foregroundColor(.secondary)
+                                            .multilineTextAlignment(.center)
+                                            .frame(maxWidth: .infinity, alignment: .center)
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, 18)
+                            .padding(.bottom, 18)
+                            Button("Start Game") { showCountdown = true }
+                                .font(.headline)
+                                .frame(maxWidth: 200)
+                                .padding()
+                                .background(Color.accentColor)
+                                .foregroundColor(.white)
+                                .cornerRadius(14)
+                        }
+                        .padding(.vertical, 24)
+                        .padding(.horizontal, 24)
                     }
-                    .padding(.vertical, 60)
+                    .padding()
                 }
                 Spacer()
             }
