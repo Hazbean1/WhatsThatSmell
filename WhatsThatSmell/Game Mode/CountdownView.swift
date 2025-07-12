@@ -6,16 +6,19 @@ struct CountdownView: View {
     @State private var countdownStep = 0
     
     private let stepImages = ["countdown3", "countdown2", "countdown1", "countdownSniff"]
-    private let imageScales = [0.7, 1.5, 2, UIScreen.main.bounds.width / 320 * 0.9]
+    private let imageScales = [0.2, 0.4, 0.8, 0.98]
     
     var body: some View {
-        Image(stepImages[countdownStep])
-            .resizable()
-            .scaledToFit()
-            .frame(width: 320 * imageScales[countdownStep])
-            .onAppear {
-                startCountdown()
-            }
+        GeometryReader { geometry in
+            Image(stepImages[countdownStep])
+                .resizable()
+                .scaledToFit()
+                .frame(width: geometry.size.width * imageScales[countdownStep])
+                .onAppear {
+                    startCountdown()
+                }
+                .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
+        }
     }
     
     private func startCountdown() {
