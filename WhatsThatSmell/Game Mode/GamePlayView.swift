@@ -91,39 +91,35 @@ struct GamePlayView: View {
                 
                 Spacer().frame(height: 36)
 
-                // Ride Logo Deck (LazyVGrid centered, no scroll)
-                let columns = [GridItem(.adaptive(minimum: 110, maximum: 140), spacing: 18, alignment: .center)]
-
-                VStack {
-                    LazyVGrid(columns: columns, alignment: .center, spacing: 18) {
-                        ForEach(gameManager.rideLogos) { logo in
-                            Button {
-                                withAnimation(.easeInOut(duration: 1)) {
-                                    if let existingIndex = recentRideLogoIDs.firstIndex(of: logo.id) {
-                                        // Replace the existing slot with the tapped logo's id (in-place update)
-                                        recentRideLogoIDs[existingIndex] = logo.id
-                                    } else {
-                                        if recentRideLogoIDs.count < 3 {
-                                            // Fill up the array until it has 3 items
-                                            recentRideLogoIDs.append(logo.id)
-                                            if recentRideLogoIDs.count == 3 {
-                                                nextGradientColorSlot = (recentRideLogoIDs.count - 1) % 3
-                                            }
-                                        } else {
-                                            // Replace the element at nextGradientColorSlot
-                                            recentRideLogoIDs[nextGradientColorSlot] = logo.id
-                                            nextGradientColorSlot = (nextGradientColorSlot + 1) % 3
+                // Ride Logo Deck as HStack
+                HStack(spacing: 18) {
+                    ForEach(gameManager.rideLogos) { logo in
+                        Button {
+                            withAnimation(.easeInOut(duration: 1)) {
+                                if let existingIndex = recentRideLogoIDs.firstIndex(of: logo.id) {
+                                    // Replace the existing slot with the tapped logo's id (in-place update)
+                                    recentRideLogoIDs[existingIndex] = logo.id
+                                } else {
+                                    if recentRideLogoIDs.count < 3 {
+                                        // Fill up the array until it has 3 items
+                                        recentRideLogoIDs.append(logo.id)
+                                        if recentRideLogoIDs.count == 3 {
+                                            nextGradientColorSlot = (recentRideLogoIDs.count - 1) % 3
                                         }
+                                    } else {
+                                        // Replace the element at nextGradientColorSlot
+                                        recentRideLogoIDs[nextGradientColorSlot] = logo.id
+                                        nextGradientColorSlot = (nextGradientColorSlot + 1) % 3
                                     }
                                 }
-                            } label: {
-                                RideLogoCard(logo: logo)
                             }
-                            .buttonStyle(PlainButtonStyle())
+                        } label: {
+                            RideLogoCard(logo: logo)
                         }
+                        .buttonStyle(PlainButtonStyle())
                     }
                 }
-                .frame(minHeight: 160, maxHeight: 350)
+                .frame(height: 180)
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.horizontal, 24)
 
@@ -255,7 +251,7 @@ private struct RideLogoCard: View {
             logo.displayedImage
                 .resizable()
                 .scaledToFit()
-                .frame(width: 80, height: 80)
+                .frame(width: 100, height: 100)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .shadow(radius: 2)
             if logo.showName {
@@ -266,7 +262,7 @@ private struct RideLogoCard: View {
                     .frame(maxWidth: 95)
             }
         }
-        .frame(width: 110, height: 130)
+        .frame(width: 140, height: 180)
         .background(
             ZStack {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
