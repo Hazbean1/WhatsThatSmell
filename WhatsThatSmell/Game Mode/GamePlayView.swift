@@ -155,38 +155,32 @@ struct GamePlayView: View {
 
                 Spacer(minLength: 16)
 
-                // Submit Button
+                // Removed Submit Button here
+
+                // Removed Help/info icon (bottom right) here
+            }
+        }
+        .overlay(alignment: .bottom) {
+            HStack {
+                Spacer()
                 Button(action: { showSubmitConfirm = true }) {
                     Text("Submit")
-                        .font(.title2.bold())
-                        .frame(maxWidth: .infinity, minHeight: 54)
+                        .font(.title3.bold())
+                        .frame(width: 160, height: 48)
                         .background(Color.accentColor)
                         .foregroundColor(.white)
-                        .cornerRadius(16)
-                        .shadow(radius: 5, y: 4)
+                        .cornerRadius(12)
+                        .shadow(radius: 2, y: 1)
                 }
-                .padding(.horizontal, 24)
-                .padding(.bottom, 22)
                 .confirmationDialog("Submit your assignments?", isPresented: $showSubmitConfirm, titleVisibility: .visible) {
                     Button("Submit", role: .destructive) {
                         // Submission logic (stub)
                     }
                     Button("Cancel", role: .cancel) {}
                 }
-
-                // Help/info icon (bottom right)
-                HStack {
-                    Spacer()
-                    Button(action: { /* Show rules/help */ }) {
-                        Image(systemName: "questionmark.circle.fill")
-                            .font(.system(size: 32, weight: .bold))
-                            .foregroundColor(.accentColor)
-                            .opacity(0.85)
-                    }
-                    .padding(.trailing, 30)
-                    .padding(.bottom, 22)
-                }
+                Spacer()
             }
+            .padding(.bottom, 22)
         }
         .onAppear {
             timerValue = Int(gameManager.timerDuration)
