@@ -75,10 +75,10 @@ struct InstructionsView: View {
         .ignoresSafeArea()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .fullScreenCover(isPresented: $showCountdown) {
-            CountdownView {
+            CountdownView(onCountdownComplete: {
                 showCountdown = false
                 showGamePlay = true
-            }
+            })
         }
         .fullScreenCover(isPresented: $showGamePlay) {
             GamePlayView()

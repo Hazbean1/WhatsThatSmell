@@ -1,45 +1,31 @@
 import SwiftUI
 
 struct CountdownView: View {
-    @State private var countdownStep = 0
-    let stepImages = ["countdown3", "countdown2", "countdown1", "countdownSniff"]
     let onCountdownComplete: () -> Void
-
+    
+    @State private var countdownStep = 0
+    
+    private let stepImages = ["countdown3", "countdown2", "countdown1", "countdownSniff"]
+    private let imageScales = [0.7, 1.5, 2, UIScreen.main.bounds.width / 320 * 0.9]
+    
     var body: some View {
-        VStack {
-            Spacer()
-            
-            Image(stepImages[countdownStep])
-                .resizable()
-                .scaledToFit()
-                .frame(maxWidth: 320, maxHeight: 320)
-                .transition(.scale)
-                .id(countdownStep)
-            
-            Spacer()
-        }
-        .onAppear {
-            startCountdown()
-        }
-    }
-
-    private func startCountdown() {
-        if countdownStep < stepImages.count - 1 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-                countdownStep += 1
+        Image(stepImages[countdownStep])
+            .resizable()
+            .scaledToFit()
+            .frame(width: 320 * imageScales[countdownStep])
+            .onAppear {
                 startCountdown()
             }
-        } else {
-            // countdownStep == stepImages.count - 1, show last image for 1 second then complete
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+    }
+    
+    private func startCountdown() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            if countdownStep < stepImages.count - 1 {
+                countdownStep += 1
+                startCountdown()
+            } else {
                 onCountdownComplete()
             }
         }
-    }
-}
-
-struct CountdownView_Previews: PreviewProvider {
-    static var previews: some View {
-        CountdownView(onCountdownComplete: {})
     }
 }
