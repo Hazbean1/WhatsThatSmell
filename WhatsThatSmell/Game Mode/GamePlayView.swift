@@ -10,10 +10,49 @@ struct GamePlayView: View {
     @State private var timerValue: Int = 60
     // (Replace with real timer logic in next phases)
     @State private var timerRunning: Bool = false
+    @State private var angle: Double = 0
+    @State private var timer: Timer? = nil
+    
+    @State private var recentRideLogoIDs: [UUID] = []
+    @State private var nextGradientColorSlot: Int = 0
+
+    private var backgroundGradientColors: [Color] {
+        let logos = recentRideLogoIDs.compactMap { id in
+            gameManager.rideLogos.first(where: { $0.id == id })
+        }
+        var colors = logos.prefix(3).map { $0.backgroundColor.swiftUIColor }
+        
+        // Fill up to 3 colors
+        if colors.count == 0 {
+            return [Color.accentColor, Color(.systemBackground)]
+        } else if colors.count == 1 {
+            colors.append(contentsOf: [colors[0].opacity(0.6), colors[0].opacity(0.3)])
+        } else if colors.count == 2 {
+            colors.append(colors[1].opacity(0.6))
+        }
+        return Array(colors.prefix(3))
+    }
 
     var body: some View {
         ZStack {
-            Color(.systemBackground).ignoresSafeArea()
+            GeometryReader { geo in
+                let r = 0.8 // Orbit radius (unit space) - keeps radial center off-screen
+                let centerX = 0.5 + r * cos(angle)
+                let centerY = 0.5 + r * sin(angle)
+                RadialGradient(
+                    colors: backgroundGradientColors,
+                    center: .init(x: centerX, y: centerY),
+                    startRadius: 0,
+                    endRadius: max(geo.size.width, geo.size.height)
+                )
+                .ignoresSafeArea()
+            }
+            .allowsHitTesting(false)
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .ignoresSafeArea()
+
+//            Color(.systemBackground).ignoresSafeArea()
 
             VStack(spacing: 0) {
                 // Top Bar
@@ -62,7 +101,14 @@ struct GamePlayView: View {
                 // Scent Boxes area (pixel-perfect centered, no scroll)
                 HStack(spacing: 18) {
                     ForEach(gameManager.scentBoxes) { box in
-                        ScentBoxCard(box: box)
+                        VStack(spacing: 7) {
+                            ScentBoxCard(box: box)
+                            Text(box.label)
+                                .font(.subheadline.bold())
+                                .multilineTextAlignment(.center)
+                                .frame(width: 140)
+                                .foregroundColor(.primary)
+                        }
                     }
                 }
                 .frame(height: 210)
@@ -77,7 +123,29 @@ struct GamePlayView: View {
                 VStack {
                     LazyVGrid(columns: columns, alignment: .center, spacing: 18) {
                         ForEach(gameManager.rideLogos) { logo in
-                            RideLogoCard(logo: logo)
+                            Button {
+                                withAnimation(.easeInOut(duration: 1)) {
+                                    if let existingIndex = recentRideLogoIDs.firstIndex(of: logo.id) {
+                                        // Replace the existing slot with the tapped logo's id (in-place update)
+                                        recentRideLogoIDs[existingIndex] = logo.id
+                                    } else {
+                                        if recentRideLogoIDs.count < 3 {
+                                            // Fill up the array until it has 3 items
+                                            recentRideLogoIDs.append(logo.id)
+                                            if recentRideLogoIDs.count == 3 {
+                                                nextGradientColorSlot = (recentRideLogoIDs.count - 1) % 3
+                                            }
+                                        } else {
+                                            // Replace the element at nextGradientColorSlot
+                                            recentRideLogoIDs[nextGradientColorSlot] = logo.id
+                                            nextGradientColorSlot = (nextGradientColorSlot + 1) % 3
+                                        }
+                                    }
+                                }
+                            } label: {
+                                RideLogoCard(logo: logo)
+                            }
+                            .buttonStyle(PlainButtonStyle())
                         }
                     }
                 }
@@ -122,6 +190,23 @@ struct GamePlayView: View {
         }
         .onAppear {
             timerValue = Int(gameManager.timerDuration)
+            if recentRideLogoIDs.isEmpty {
+                recentRideLogoIDs = Array(gameManager.rideLogos.prefix(3).map { $0.id })
+                nextGradientColorSlot = 0
+            }
+            timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 12.0, repeats: true) { _ in
+                DispatchQueue.main.async {
+                    let rotationPeriod = gameManager.timerEnabled ? Double(gameManager.timerDuration) : 60.0
+                    angle += (2 * .pi) / (rotationPeriod * 12) // rotationPeriod seconds for full turn at 12 FPS
+                    if angle > 2 * .pi {
+                        angle -= 2 * .pi
+                    }
+                }
+            }
+        }
+        .onDisappear {
+            timer?.invalidate()
+            timer = nil
         }
     }
 
@@ -138,8 +223,6 @@ private struct ScentBoxCard: View {
     let box: ScentBox
     var body: some View {
         VStack {
-            Text(box.label)
-                .font(.title3.bold())
             Spacer()
             Image(systemName: "shippingbox")
                 .resizable()
@@ -147,9 +230,6 @@ private struct ScentBoxCard: View {
                 .frame(width: 60, height: 60)
                 .foregroundColor(.accentColor)
             Spacer()
-            Text("Assigned?")
-                .font(.caption)
-                .foregroundColor(.secondary)
         }
         .frame(width: 140, height: 180)
         .background(.ultraThinMaterial)
@@ -188,4 +268,27 @@ private struct RideLogoCard: View {
         .clipShape(RoundedRectangle(cornerRadius: 18))
         .shadow(color: .black.opacity(0.06), radius: 3, y: 2)
     }
+}
+
+#Preview {
+    let manager = GameManager()
+    manager.firstName = "Harry"
+    manager.lastName = "Hunt"
+    manager.timerEnabled = true
+    manager.timerDuration = 60
+    // Add some sample scent boxes and ride logos
+    manager.scentBoxes = [
+        ScentBox(id: UUID(), label: "Box One", correctRideID: nil),
+        ScentBox(id: UUID(), label: "Box Two", correctRideID: nil),
+        ScentBox(id: UUID(), label: "Box Three", correctRideID: nil),
+        ScentBox(id: UUID(), label: "Box Four", correctRideID: nil)
+    ]
+    manager.rideLogos = [
+        RideLogo(id: UUID(), imageName: "altonmanor-logo", name: "The Curse at Alton Manor", showName: false, backgroundColor: CodableColor(UIColor.purple)),
+        RideLogo(id: UUID(), imageName: "wickerman-logo", name: "Wicker Man", showName: true, backgroundColor: CodableColor(UIColor.red)),
+        RideLogo(id: UUID(), imageName: "gangsta-logo", name: "Gangsta Granny", showName: true, backgroundColor: CodableColor(UIColor.systemGreen)),
+        RideLogo(id: UUID(), imageName: "splash-logo", name: "Splash Landings", showName: true, backgroundColor: CodableColor(UIColor.systemYellow)),
+        RideLogo(id: UUID(), imageName: "hex-logo", name: "Hex", showName: false, backgroundColor: CodableColor(UIColor.systemTeal))
+    ]
+    return GamePlayView().environmentObject(manager)
 }
