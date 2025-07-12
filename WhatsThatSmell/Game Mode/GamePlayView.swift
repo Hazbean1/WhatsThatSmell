@@ -10,12 +10,6 @@ struct GamePlayView: View {
     @State private var timerValue: Int = 60
     // (Replace with real timer logic in next phases)
     @State private var timerRunning: Bool = false
-    
-    // For now, timer visibility is simulated
-    private var timerEnabled: Bool {
-        // You might want to bridge this through GameManager
-        true // Replace with real binding
-    }
 
     var body: some View {
         ZStack {
@@ -50,7 +44,7 @@ struct GamePlayView: View {
                         }
                     }
                     Spacer()
-                    if timerEnabled {
+                    if gameManager.timerEnabled {
                         HStack(spacing: 6) {
                             Image(systemName: "timer")
                                 .font(.system(size: 19))
@@ -125,6 +119,9 @@ struct GamePlayView: View {
                     .padding(.bottom, 22)
                 }
             }
+        }
+        .onAppear {
+            timerValue = Int(gameManager.timerDuration)
         }
     }
 

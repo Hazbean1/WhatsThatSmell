@@ -183,6 +183,9 @@ struct DataView: View {
                         gameManager.scentBoxes = setup.scentBoxes
                         gameManager.rideLogos = setup.rideLogos
                         gameManager.winners = setup.winners
+                        // Set timer properties from imported data
+                        gameManager.timerEnabled = setup.timerEnabled
+                        gameManager.timerDuration = setup.timerDuration
                         // Set lastSaveDate to now, since this is a logical update
                         gameManager.lastSaveDate = Date()
                         importError = nil
@@ -222,7 +225,13 @@ struct DataView: View {
         }
         // Note: ScentBox now uses a ride logo ID (correctRideID) instead of an entire RideLogo object
         // Update scentBoxes directly from gameManager.scentBoxes, which carry correctRideID references
-        let setup = GameSetup(scentBoxes: gameManager.scentBoxes, rideLogos: rideLogos, winners: gameManager.winners)
+        let setup = GameSetup(
+            scentBoxes: gameManager.scentBoxes,
+            rideLogos: rideLogos,
+            winners: gameManager.winners,
+            timerEnabled: gameManager.timerEnabled,
+            timerDuration: gameManager.timerDuration
+        )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         if let data = try? encoder.encode(setup) {
