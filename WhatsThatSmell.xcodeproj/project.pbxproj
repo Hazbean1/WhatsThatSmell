@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXFileReference section */
+		4AD624D72E229AEB007756BD /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		4AE2A2CC2E1E917000402270 /* WhatsThatSmell.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = WhatsThatSmell.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -34,6 +35,7 @@
 			children = (
 				4AE2A2CE2E1E917000402270 /* WhatsThatSmell */,
 				4AE2A2CD2E1E917000402270 /* Products */,
+				4AD624D72E229AEB007756BD /* Info.plist */,
 			);
 			sourceTree = "<group>";
 		};
