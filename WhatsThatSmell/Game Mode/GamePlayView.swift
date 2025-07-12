@@ -15,6 +15,8 @@ struct GamePlayView: View {
     @State private var recentRideLogoIDs: [UUID] = []
     @State private var nextGradientColorSlot: Int = 0
 
+    private let cardsPerRow = 7
+
     private var backgroundGradientColors: [Color] {
         let logos = recentRideLogoIDs.compactMap { id in
             gameManager.rideLogos.first(where: { $0.id == id })
@@ -53,83 +55,102 @@ struct GamePlayView: View {
 
 //            Color(.systemBackground).ignoresSafeArea()
 
-            VStack(spacing: 0) {
-                // Top Bar
-                HStack {
-                    Spacer()
-                    if gameManager.timerEnabled {
-                        HStack(spacing: 6) {
-                            Image(systemName: "timer")
-                                .font(.system(size: 19))
-                                .foregroundColor(.accentColor)
-                            Text(timerString)
-                                .font(.headline.monospacedDigit())
-                                .foregroundColor(.accentColor)
-                        }
-                        .padding(.trailing, 4)
-                    }
-                }
-                .padding(.top, 6)
-                .padding(.horizontal)
-
-                // Scent Boxes area (pixel-perfect centered, no scroll)
-                HStack(spacing: 18) {
-                    ForEach(gameManager.scentBoxes) { box in
-                        VStack(spacing: 7) {
-                            ScentBoxCard(box: box)
-                            Text(box.label)
-                                .font(.subheadline.bold())
-                                .multilineTextAlignment(.center)
-                                .frame(width: 140)
-                                .foregroundColor(.primary)
-                        }
-                    }
-                }
-                .frame(height: 210)
-                .frame(maxWidth: .infinity, alignment: .center)
-                .padding(.horizontal, 8)
-                .padding(.top, 2)
+            GeometryReader { geo in
+                let availableHeight = geo.size.height
                 
-                Spacer().frame(height: 36)
+                let topBarHeight: CGFloat = 40
+                let scentBoxHeight: CGFloat = 210
+                let spacing1: CGFloat = 36
+                let rowHeight: CGFloat = 180
+                let rowSpacing: CGFloat = gameManager.rideLogos.count > cardsPerRow ? 18 : 0
+                let rideRows = gameManager.rideLogos.count <= cardsPerRow ? 1 : 2
+                let bottomSpacer: CGFloat = 16
 
-                // Ride Logo Deck: use new approach
-                if gameManager.rideLogos.count <= 5 {
-                    GeometryReader { geo in
-                        let totalWidth = CGFloat(gameManager.rideLogos.count) * 140 + CGFloat(max(0, gameManager.rideLogos.count - 1)) * 18
-                        let fits = totalWidth + 48 <= geo.size.width
-                        if fits {
-                            HStack(spacing: 18) {
-                                ForEach(gameManager.rideLogos) { logo in
-                                    Button {
-                                        withAnimation(.easeInOut(duration: 1)) {
-                                            if let existingIndex = recentRideLogoIDs.firstIndex(of: logo.id) {
-                                                // Replace the existing slot with the tapped logo's id (in-place update)
-                                                recentRideLogoIDs[existingIndex] = logo.id
-                                            } else {
-                                                if recentRideLogoIDs.count < 3 {
-                                                    // Fill up the array until it has 3 items
-                                                    recentRideLogoIDs.append(logo.id)
-                                                    if recentRideLogoIDs.count == 3 {
-                                                        nextGradientColorSlot = (recentRideLogoIDs.count - 1) % 3
-                                                    }
-                                                } else {
-                                                    // Replace the element at nextGradientColorSlot
-                                                    recentRideLogoIDs[nextGradientColorSlot] = logo.id
-                                                    nextGradientColorSlot = (nextGradientColorSlot + 1) % 3
-                                                }
-                                            }
-                                        }
-                                    } label: {
-                                        RideLogoCard(logo: logo)
-                                    }
-                                    .buttonStyle(PlainButtonStyle())
-                                }
+                // New variables for labels
+                let scentCardLabelHeight: CGFloat = 26
+                let rideCardLabelHeight: CGFloat = 22
+                let scentLabelBlock = scentBoxHeight + scentCardLabelHeight
+
+                // Calculate if any logo in each ride row shows name
+                let splitIndex = min(cardsPerRow, gameManager.rideLogos.count)
+                let row1 = gameManager.rideLogos.prefix(splitIndex)
+                let row2 = gameManager.rideLogos.suffix(gameManager.rideLogos.count - splitIndex)
+                let row1HasLabel = rideRows == 2 ? row1.contains(where: { $0.showName }) : gameManager.rideLogos.contains(where: { $0.showName })
+                let row2HasLabel = rideRows == 2 ? row2.contains(where: { $0.showName }) : false
+
+                // Calculate ride deck height (card heights only)
+                let rideDeckHeight = CGFloat(rideRows) * rowHeight + CGFloat(rideRows - 1) * rowSpacing
+                
+                // Add label heights for ride rows where any logo shows name
+                let rideLabelHeights: CGFloat = (row1HasLabel ? rideCardLabelHeight : 0) + (row2HasLabel ? rideCardLabelHeight : 0)
+
+                // Add an extra rowSpacing below ride rows if there are labels to separate from bottom spacer
+                let extraSpacingForLabels: CGFloat = (row1HasLabel || row2HasLabel) ? rowSpacing : 0
+
+                // Compose neededHeight with labels included
+                let neededHeight = topBarHeight + scentLabelBlock + spacing1 + rideDeckHeight + rideLabelHeights + extraSpacingForLabels + bottomSpacer
+
+                // Calculate scale to fit content vertically
+                let scale = min(1, availableHeight / neededHeight) // card scale based on availableHeight
+                let paddingScale = min(1, scale * 0.7) // faster shrink for paddings/spacers for better fit
+                
+                // Added: define rowSpacingScale for faster shrinking vertical spacing between ride rows
+                let rowSpacingScale = min(1, scale * 0.2)
+
+                // Scaled sizes for cards (cards keep original scaling)
+                let cardHeight = scentBoxHeight * scale
+                let cardWidth = 160 * scale
+                let cardCornerRadius = 24 * (cardHeight / 180)
+                let cardLabelHeightScaled = rideCardLabelHeight * scale
+                let scentCardLabelHeightScaled = scentCardLabelHeight * scale
+
+                VStack(spacing: 0) {
+                    // Top Bar
+                    HStack {
+                        Spacer()
+                        if gameManager.timerEnabled {
+                            HStack(spacing: 6) {
+                                Image(systemName: "timer")
+                                    .font(.system(size: 19))
+                                    .foregroundColor(.accentColor)
+                                Text(timerString)
+                                    .font(.headline.monospacedDigit())
+                                    .foregroundColor(.accentColor)
                             }
-                            .frame(maxWidth: .infinity, alignment: .center)
-                            .frame(height: 180)
-                            .padding(.horizontal, 24)
-                        } else {
-                            ScrollView(.horizontal, showsIndicators: false) {
+                            .padding(.trailing, 4)
+                        }
+                    }
+                    .frame(height: topBarHeight)
+                    .padding(.top, 6)
+                    .padding(.horizontal)
+
+                    // Scent Boxes area (pixel-perfect centered, no scroll)
+                    HStack(spacing: 18) {
+                        ForEach(gameManager.scentBoxes) { box in
+                            VStack(spacing: 7) {
+                                ScentBoxCard(box: box, height: cardHeight, width: cardWidth, cornerRadius: cardCornerRadius)
+                                Text(box.label)
+                                    .font(.subheadline.bold())
+                                    .multilineTextAlignment(.center)
+                                    .frame(width: cardWidth)
+                                    .foregroundColor(.primary)
+                                    .frame(height: scentCardLabelHeightScaled, alignment: .top)
+                            }
+                        }
+                    }
+                    .frame(height: cardHeight + scentCardLabelHeightScaled)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.horizontal, 8 * paddingScale) // Changed to paddingScale
+                    .padding(.top, 2)
+
+                    Spacer().frame(height: spacing1 * paddingScale) // Changed to paddingScale
+
+                    // Ride Logo Deck: use new approach
+                    if gameManager.rideLogos.count <= cardsPerRow {
+                        GeometryReader { geo in
+                            let totalWidth = CGFloat(gameManager.rideLogos.count) * cardWidth + CGFloat(max(0, gameManager.rideLogos.count - 1)) * 18
+                            let fits = totalWidth + 48 <= geo.size.width
+                            if fits {
                                 HStack(spacing: 18) {
                                     ForEach(gameManager.rideLogos) { logo in
                                         Button {
@@ -152,86 +173,118 @@ struct GamePlayView: View {
                                                 }
                                             }
                                         } label: {
-                                            RideLogoCard(logo: logo)
+                                            RideLogoCard(logo: logo, height: cardHeight, width: cardWidth, cornerRadius: cardCornerRadius)
                                         }
                                         .buttonStyle(PlainButtonStyle())
                                     }
                                 }
-                            }
-                            .frame(height: 180)
-                            .padding(.horizontal, 24)
-                        }
-                    }
-                    .frame(height: 180)
-                } else {
-                    // Split into two rows with centered HStacks
-                    let splitIndex = (gameManager.rideLogos.count + 1) / 2
-                    let row1 = gameManager.rideLogos.prefix(splitIndex)
-                    let row2 = gameManager.rideLogos.suffix(gameManager.rideLogos.count - splitIndex)
-                    VStack(spacing: 18) {
-                        HStack(spacing: 18) {
-                            ForEach(row1) { logo in
-                                Button {
-                                    withAnimation(.easeInOut(duration: 1)) {
-                                        if let existingIndex = recentRideLogoIDs.firstIndex(of: logo.id) {
-                                            recentRideLogoIDs[existingIndex] = logo.id
-                                        } else {
-                                            if recentRideLogoIDs.count < 3 {
-                                                recentRideLogoIDs.append(logo.id)
-                                                if recentRideLogoIDs.count == 3 {
-                                                    nextGradientColorSlot = (recentRideLogoIDs.count - 1) % 3
+                                .frame(maxWidth: .infinity, alignment: .center)
+                                .frame(height: cardHeight + (row1HasLabel ? cardLabelHeightScaled : 0))
+                                .padding(.horizontal, 24 * paddingScale) // Changed to paddingScale
+                            } else {
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 18) {
+                                        ForEach(gameManager.rideLogos) { logo in
+                                            Button {
+                                                withAnimation(.easeInOut(duration: 1)) {
+                                                    if let existingIndex = recentRideLogoIDs.firstIndex(of: logo.id) {
+                                                        // Replace the existing slot with the tapped logo's id (in-place update)
+                                                        recentRideLogoIDs[existingIndex] = logo.id
+                                                    } else {
+                                                        if recentRideLogoIDs.count < 3 {
+                                                            // Fill up the array until it has 3 items
+                                                            recentRideLogoIDs.append(logo.id)
+                                                            if recentRideLogoIDs.count == 3 {
+                                                                nextGradientColorSlot = (recentRideLogoIDs.count - 1) % 3
+                                                            }
+                                                        } else {
+                                                            // Replace the element at nextGradientColorSlot
+                                                            recentRideLogoIDs[nextGradientColorSlot] = logo.id
+                                                            nextGradientColorSlot = (nextGradientColorSlot + 1) % 3
+                                                        }
+                                                    }
                                                 }
-                                            } else {
-                                                recentRideLogoIDs[nextGradientColorSlot] = logo.id
-                                                nextGradientColorSlot = (nextGradientColorSlot + 1) % 3
+                                            } label: {
+                                                RideLogoCard(logo: logo, height: cardHeight, width: cardWidth, cornerRadius: cardCornerRadius)
                                             }
+                                            .buttonStyle(PlainButtonStyle())
                                         }
                                     }
-                                } label: {
-                                    RideLogoCard(logo: logo)
                                 }
-                                .buttonStyle(PlainButtonStyle())
+                                .frame(height: cardHeight + (row1HasLabel ? cardLabelHeightScaled : 0))
+                                .padding(.horizontal, 24 * paddingScale) // Changed to paddingScale
                             }
                         }
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        .frame(height: 180)
-                        .padding(.horizontal, 24)
-                        
-                        HStack(spacing: 18) {
-                            ForEach(row2) { logo in
-                                Button {
-                                    withAnimation(.easeInOut(duration: 1)) {
-                                        if let existingIndex = recentRideLogoIDs.firstIndex(of: logo.id) {
-                                            recentRideLogoIDs[existingIndex] = logo.id
-                                        } else {
-                                            if recentRideLogoIDs.count < 3 {
-                                                recentRideLogoIDs.append(logo.id)
-                                                if recentRideLogoIDs.count == 3 {
-                                                    nextGradientColorSlot = (recentRideLogoIDs.count - 1) % 3
-                                                }
+                        .frame(height: cardHeight + (row1HasLabel ? cardLabelHeightScaled : 0))
+                    } else {
+                        // Split into two rows with centered HStacks
+                        VStack(spacing: (rowSpacing + (row1HasLabel || row2HasLabel ? cardLabelHeightScaled : 0)) * rowSpacingScale) { // Changed to rowSpacingScale
+                            HStack(spacing: 18) {
+                                ForEach(row1) { logo in
+                                    Button {
+                                        withAnimation(.easeInOut(duration: 1)) {
+                                            if let existingIndex = recentRideLogoIDs.firstIndex(of: logo.id) {
+                                                recentRideLogoIDs[existingIndex] = logo.id
                                             } else {
-                                                recentRideLogoIDs[nextGradientColorSlot] = logo.id
-                                                nextGradientColorSlot = (nextGradientColorSlot + 1) % 3
+                                                if recentRideLogoIDs.count < 3 {
+                                                    recentRideLogoIDs.append(logo.id)
+                                                    if recentRideLogoIDs.count == 3 {
+                                                        nextGradientColorSlot = (recentRideLogoIDs.count - 1) % 3
+                                                    }
+                                                } else {
+                                                    recentRideLogoIDs[nextGradientColorSlot] = logo.id
+                                                    nextGradientColorSlot = (nextGradientColorSlot + 1) % 3
+                                                }
                                             }
                                         }
+                                    } label: {
+                                        RideLogoCard(logo: logo, height: cardHeight, width: cardWidth, cornerRadius: cardCornerRadius)
                                     }
-                                } label: {
-                                    RideLogoCard(logo: logo)
+                                    .buttonStyle(PlainButtonStyle())
                                 }
-                                .buttonStyle(PlainButtonStyle())
                             }
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .frame(height: cardHeight + (row1HasLabel ? cardLabelHeightScaled : 0))
+                            .padding(.horizontal, 24 * paddingScale) // Changed to paddingScale
+                            
+                            HStack(spacing: 18) {
+                                ForEach(row2) { logo in
+                                    Button {
+                                        withAnimation(.easeInOut(duration: 1)) {
+                                            if let existingIndex = recentRideLogoIDs.firstIndex(of: logo.id) {
+                                                recentRideLogoIDs[existingIndex] = logo.id
+                                            } else {
+                                                if recentRideLogoIDs.count < 3 {
+                                                    recentRideLogoIDs.append(logo.id)
+                                                    if recentRideLogoIDs.count == 3 {
+                                                        nextGradientColorSlot = (recentRideLogoIDs.count - 1) % 3
+                                                    }
+                                                } else {
+                                                    recentRideLogoIDs[nextGradientColorSlot] = logo.id
+                                                    nextGradientColorSlot = (nextGradientColorSlot + 1) % 3
+                                                }
+                                            }
+                                        }
+                                    } label: {
+                                        RideLogoCard(logo: logo, height: cardHeight, width: cardWidth, cornerRadius: cardCornerRadius)
+                                    }
+                                    .buttonStyle(PlainButtonStyle())
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .frame(height: cardHeight + (row2HasLabel ? cardLabelHeightScaled : 0))
+                            .padding(.horizontal, 24 * paddingScale) // Changed to paddingScale
                         }
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        .frame(height: 180)
-                        .padding(.horizontal, 24)
                     }
+
+                    Spacer(minLength: bottomSpacer * paddingScale) // Changed to paddingScale
+
+                    // Removed Submit Button here
+
+                    // Removed Help/info icon (bottom right) here
                 }
-
-                Spacer(minLength: 16)
-
-                // Removed Submit Button here
-
-                // Removed Help/info icon (bottom right) here
+                .scaleEffect(scale, anchor: .top)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
         }
         .overlay(alignment: .bottom) {
@@ -331,52 +384,58 @@ struct GamePlayView: View {
 
 private struct ScentBoxCard: View {
     let box: ScentBox
+    var height: CGFloat = 180
+    var width: CGFloat = 140
+    var cornerRadius: CGFloat = 24
     var body: some View {
         VStack {
             Spacer()
             Image(systemName: "shippingbox")
                 .resizable()
                 .scaledToFit()
-                .frame(width: 60, height: 60)
+                .frame(width: width * (60/140), height: height * (60/180))
                 .foregroundColor(.accentColor)
             Spacer()
         }
-        .frame(width: 140, height: 180)
+        .frame(width: width, height: height)
         .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .shadow(color: .black.opacity(0.07), radius: 4, y: 2)
     }
 }
 
 private struct RideLogoCard: View {
     let logo: RideLogo
+    var height: CGFloat = 180
+    var width: CGFloat = 140
+    var cornerRadius: CGFloat = 24
     var body: some View {
-        VStack(spacing: 7) {
+        VStack(spacing: 7 * (height / 180)) {
             logo.displayedImage
                 .resizable()
                 .scaledToFit()
-                .frame(width: 100, height: 100)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .shadow(radius: 2)
+                .frame(width: width * (100/140), height: height * (100/180))
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+                .shadow(radius: 2 * (height / 180))
             if logo.showName {
                 Text(logo.name)
                     .font(.caption)
                     .foregroundColor(.primary)
                     .lineLimit(2)
-                    .frame(maxWidth: 95)
+                    .frame(maxWidth: width * (95/140))
             }
         }
-        .frame(width: 140, height: 180)
+        .frame(width: width, height: height)
         .background(
             ZStack {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .fill(.ultraThinMaterial)
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .fill(logo.backgroundColor.swiftUIColor.opacity(0.18))
             }
         )
-        .clipShape(RoundedRectangle(cornerRadius: 18))
-        .shadow(color: .black.opacity(0.06), radius: 3, y: 2)
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+        .shadow(color: .black.opacity(0.06), radius: 3 * (height / 180), y: 2 * (height / 180))
     }
 }
 
@@ -398,13 +457,14 @@ private struct RideLogoCard: View {
         RideLogo(id: UUID(), imageName: "wickerman-logo", name: "Wicker Man", showName: true, backgroundColor: CodableColor(UIColor.red)),
         RideLogo(id: UUID(), imageName: "gangsta-logo", name: "Gangsta Granny", showName: true, backgroundColor: CodableColor(UIColor.systemGreen)),
         RideLogo(id: UUID(), imageName: "splash-logo", name: "Splash Landings", showName: true, backgroundColor: CodableColor(UIColor.systemYellow)),
-        RideLogo(id: UUID(), imageName: "altonmanor-logo", name: "The Curse at Alton Manor", showName: false, backgroundColor: CodableColor(UIColor.purple)),
-        RideLogo(id: UUID(), imageName: "wickerman-logo", name: "Wicker Man", showName: true, backgroundColor: CodableColor(UIColor.red)),
-        RideLogo(id: UUID(), imageName: "wickerman-logo", name: "Wicker Man", showName: true, backgroundColor: CodableColor(UIColor.red)),
+        RideLogo(id: UUID(), imageName: "splash-logo", name: "Splash Landings", showName: true, backgroundColor: CodableColor(UIColor.systemYellow)),
         RideLogo(id: UUID(), imageName: "gangsta-logo", name: "Gangsta Granny", showName: true, backgroundColor: CodableColor(UIColor.systemGreen)),
         RideLogo(id: UUID(), imageName: "splash-logo", name: "Splash Landings", showName: true, backgroundColor: CodableColor(UIColor.systemYellow)),
-        RideLogo(id: UUID(), imageName: "altonmanor-logo", name: "The Curse at Alton Manor", showName: false, backgroundColor: CodableColor(UIColor.purple)),
-        RideLogo(id: UUID(), imageName: "wickerman-logo", name: "Wicker Man", showName: true, backgroundColor: CodableColor(UIColor.red)),
+        RideLogo(id: UUID(), imageName: "gangsta-logo", name: "Gangsta Granny", showName: true, backgroundColor: CodableColor(UIColor.systemGreen)),
+        RideLogo(id: UUID(), imageName: "splash-logo", name: "Splash Landings", showName: true, backgroundColor: CodableColor(UIColor.systemYellow)),
+        RideLogo(id: UUID(), imageName: "gangsta-logo", name: "Gangsta Granny", showName: true, backgroundColor: CodableColor(UIColor.systemGreen)),
+        RideLogo(id: UUID(), imageName: "splash-logo", name: "Splash Landings", showName: true, backgroundColor: CodableColor(UIColor.systemYellow)),
+
         RideLogo(id: UUID(), imageName: "hex-logo", name: "Hex", showName: false, backgroundColor: CodableColor(UIColor.systemTeal))
     ]
     return GamePlayView().environmentObject(manager)
