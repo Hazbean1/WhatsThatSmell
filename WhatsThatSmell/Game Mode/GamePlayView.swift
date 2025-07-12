@@ -15,6 +15,9 @@ struct GamePlayView: View {
     @State private var recentRideLogoIDs: [UUID] = []
     @State private var nextGradientColorSlot: Int = 0
 
+    // Shuffle ride logos once on appear and store here for usage in the UI
+    @State private var shuffledRideLogos: [RideLogo] = []
+
     // New state properties for selection and assignments
     @State private var selectedCardID: UUID? = nil
     @State private var selectedBoxID: UUID? = nil
@@ -34,8 +37,9 @@ struct GamePlayView: View {
     private let cardsPerRow = 7
 
     private var backgroundGradientColors: [Color] {
+        // Use shuffledRideLogos here to get recent logos for gradient colors
         let logos = recentRideLogoIDs.compactMap { id in
-            gameManager.rideLogos.first(where: { $0.id == id })
+            shuffledRideLogos.first(where: { $0.id == id })
         }
         var colors = logos.prefix(3).map { $0.backgroundColor.swiftUIColor }
         
@@ -77,8 +81,8 @@ struct GamePlayView: View {
                 let topBarHeight: CGFloat = 40
                 let scentBoxHeight: CGFloat = 210
                 let rowHeight: CGFloat = 180
-                let rowSpacing: CGFloat = gameManager.rideLogos.count > cardsPerRow ? 18 : 0
-                let rideRows = gameManager.rideLogos.count <= cardsPerRow ? 1 : 2
+                let rowSpacing: CGFloat = shuffledRideLogos.count > cardsPerRow ? 18 : 0
+                let rideRows = shuffledRideLogos.count <= cardsPerRow ? 1 : 2
                 let bottomSpacer: CGFloat = 16
 
                 // New variables for labels
@@ -87,10 +91,10 @@ struct GamePlayView: View {
                 let scentLabelBlock = scentBoxHeight + scentCardLabelHeight
 
                 // Calculate if any logo in each ride row shows name
-                let splitIndex = min(cardsPerRow, gameManager.rideLogos.count)
-                let row1 = gameManager.rideLogos.prefix(splitIndex)
-                let row2 = gameManager.rideLogos.suffix(gameManager.rideLogos.count - splitIndex)
-                let row1HasLabel = rideRows == 2 ? row1.contains(where: { $0.showName }) : gameManager.rideLogos.contains(where: { $0.showName })
+                let splitIndex = min(cardsPerRow, shuffledRideLogos.count)
+                let row1 = shuffledRideLogos.prefix(splitIndex)
+                let row2 = shuffledRideLogos.suffix(shuffledRideLogos.count - splitIndex)
+                let row1HasLabel = rideRows == 2 ? row1.contains(where: { $0.showName }) : shuffledRideLogos.contains(where: { $0.showName })
                 let row2HasLabel = rideRows == 2 ? row2.contains(where: { $0.showName }) : false
 
                 // Calculate ride deck height (card heights only)
@@ -145,6 +149,7 @@ struct GamePlayView: View {
 
                     GeometryReader { scentGeo in
                         HStack(spacing: 18) {
+                            // Always use gameManager.scentBoxes in order provided, never shuffled
                             ForEach(gameManager.scentBoxes) { box in
                                 VStack(spacing: 7) {
                                     ZStack {
@@ -204,7 +209,7 @@ struct GamePlayView: View {
 
                                         // Show assigned card on top if any
                                         if let assignedCardID = cardAssignments[box.id],
-                                           let assignedLogo = gameManager.rideLogos.first(where: { $0.id == assignedCardID }) {
+                                           let assignedLogo = shuffledRideLogos.first(where: { $0.id == assignedCardID }) {
                                             RideLogoCard(logo: assignedLogo, height: fixedHeight, width: fixedWidth, cornerRadius: cardCornerRadius)
                                                 .overlay(
                                                     RoundedRectangle(cornerRadius: cardCornerRadius)
@@ -263,11 +268,11 @@ struct GamePlayView: View {
                     GeometryReader { innerGeo in
                         VStack {
                             Spacer() // Push ride logos down within this area
-                            // Ride Logo Deck: use new approach
+                            // Ride Logo Deck: use shuffledRideLogos instead of gameManager.rideLogos
 
                             // Filter ride logos that are NOT assigned to any box
                             let assignedCardIDs = Set(cardAssignments.values)
-                            let unassignedLogos = gameManager.rideLogos.filter { !assignedCardIDs.contains($0.id) }
+                            let unassignedLogos = shuffledRideLogos.filter { !assignedCardIDs.contains($0.id) }
 
                             if unassignedLogos.count <= cardsPerRow {
                                 let totalWidth = CGFloat(unassignedLogos.count) * fixedWidth + CGFloat(max(0, unassignedLogos.count - 1)) * 18
@@ -540,9 +545,15 @@ struct GamePlayView: View {
             }
         }
         .onAppear {
+            // Initialize timer and setup recentRideLogoIDs using shuffledRideLogos
             timerValue = Int(gameManager.timerDuration)
+            if shuffledRideLogos.isEmpty {
+                // Shuffle ride logos once on appear and store in shuffledRideLogos
+                shuffledRideLogos = gameManager.rideLogos.shuffled()
+            }
             if recentRideLogoIDs.isEmpty {
-                recentRideLogoIDs = Array(gameManager.rideLogos.prefix(3).map { $0.id })
+                // Use shuffledRideLogos for recentRideLogoIDs initialization
+                recentRideLogoIDs = Array(shuffledRideLogos.prefix(3).map { $0.id })
                 nextGradientColorSlot = 0
             }
             timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 12.0, repeats: true) { _ in
