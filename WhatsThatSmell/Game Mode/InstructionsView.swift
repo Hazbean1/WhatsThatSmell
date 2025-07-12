@@ -7,6 +7,8 @@ struct InstructionsView: View {
     @State private var firstName = ""
     @State private var lastName = ""
     @State private var showInstructions = false
+    @State private var showCountdown = false
+    @State private var showGamePlay = false
     @FocusState private var firstNameFocused: Bool
     @FocusState private var lastNameFocused: Bool
     var onExit: (() -> Void)? = nil
@@ -56,7 +58,7 @@ struct InstructionsView: View {
                             .font(.title3)
                             .foregroundColor(.secondary)
                             .padding(.horizontal, 32)
-                        Button("Start Game") { onExit?() ?? dismiss() }
+                        Button("Start Game") { showCountdown = true }
                             .font(.headline)
                             .frame(maxWidth: 200)
                             .padding()
@@ -72,6 +74,15 @@ struct InstructionsView: View {
         }
         .ignoresSafeArea()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .fullScreenCover(isPresented: $showCountdown) {
+            CountdownView {
+                showCountdown = false
+                showGamePlay = true
+            }
+        }
+        .fullScreenCover(isPresented: $showGamePlay) {
+            GamePlayView()
+        }
     }
 
     private func submitName() {
