@@ -1,73 +1,88 @@
 import SwiftUI
 
 struct InstructionsView: View {
+    @EnvironmentObject var gameManager: GameManager
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var keyboardObserver = KeyboardObserver()
+    @State private var firstName = ""
+    @State private var lastName = ""
+    @State private var showInstructions = false
+    @FocusState private var firstNameFocused: Bool
+    @FocusState private var lastNameFocused: Bool
     var onExit: (() -> Void)? = nil
+
     var body: some View {
-        VStack(spacing: 32) {
-            Spacer()
-            // Logo placeholder (replace with your logo asset)
-            Image(systemName: "star.fill")
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .frame(width: 80, height: 80)
-                .foregroundStyle(.yellow)
-                .padding(.top, 16)
-            Text("How to Play")
-                .font(.largeTitle).bold()
-                .padding(.top, 8)
-            VStack(alignment: .leading, spacing: 24) {
-                HStack(alignment: .top, spacing: 16) {
-                    // Replace with relevant icon
-                    Image(systemName: "number")
-                        .font(.title2)
-                    Text("Smell each scent in the numbered boxes")
-                }
-                HStack(alignment: .top, spacing: 16) {
-                    Image(systemName: "photo")
-                        .font(.title2)
-                    Text("Match each scent to the ride or attraction logo")
-                }
-                HStack(alignment: .top, spacing: 16) {
-                    Image(systemName: "hand.tap")
-                        .font(.title2)
-                    Text("Drag or tap to assign your guesses")
-                }
-                HStack(alignment: .top, spacing: 16) {
-                    Image(systemName: "timer")
-                        .font(.title2)
-                    Text("Submit when finished or when time runs out")
-                }
-            }
-            .frame(maxWidth: 360, alignment: .leading)
-            Spacer()
-            Button(action: {
-                // Add action to proceed to the game
-            }) {
-                Text("Ready to Play")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding()
-                    .background(Color.accentColor)
-                    .foregroundColor(.white)
-                    .cornerRadius(12)
-            }
-            .frame(maxWidth: 240)
-            .padding(.bottom, 32)
-        }
-        .padding([.horizontal, .top])
-        .background(Color(.systemBackground))
-        .toolbar {
-            ToolbarItem(placement: .navigationBarLeading) {
-                if let onExit {
-                    Button("Exit") {
-                        onExit()
+        ZStack {
+            Color.clear.background(.thinMaterial).ignoresSafeArea()
+            VStack(spacing: 0) {
+                HStack {
+                    Button(action: { onExit?() ?? dismiss() }) {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.largeTitle)
+                            .foregroundColor(.primary)
+                            .padding()
                     }
+                    Spacer()
                 }
+                .padding(.top, 8)
+                Spacer(minLength: 10)
+                if !showInstructions {
+                    VStack(spacing: 18) {
+                        Text("Enter Your Name").font(.title2.bold())
+                        TextField("First Name", text: $firstName)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(maxWidth: 320)
+                            .focused($firstNameFocused)
+                            .submitLabel(.next)
+                            .onSubmit { lastNameFocused = true }
+                        TextField("Last Name", text: $lastName)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(maxWidth: 320)
+                            .focused($lastNameFocused)
+                            .submitLabel(.go)
+                            .onSubmit { submitName() }
+                        Button("Continue") { submitName() }
+                            .disabled(firstName.isEmpty || lastName.isEmpty)
+                            .frame(maxWidth: 200)
+                            .padding(.top, 8)
+                    }
+                    .padding(.vertical, 24)
+                    .padding(.bottom, keyboardObserver.keyboardHeight)
+                    .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { firstNameFocused = true } }
+                } else {
+                    VStack(spacing: 28) {
+                        Text("How to Play")
+                            .font(.largeTitle.bold())
+                        Text("Smell each scent... Match... Drag or tap... Submit...")
+                            .multilineTextAlignment(.center)
+                            .font(.title3)
+                            .foregroundColor(.secondary)
+                            .padding(.horizontal, 32)
+                        Button("Start Game") { onExit?() ?? dismiss() }
+                            .font(.headline)
+                            .frame(maxWidth: 200)
+                            .padding()
+                            .background(Color.accentColor)
+                            .foregroundColor(.white)
+                            .cornerRadius(14)
+                    }
+                    .padding(.vertical, 60)
+                }
+                Spacer()
             }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea()
+    }
+
+    private func submitName() {
+        guard !firstName.isEmpty, !lastName.isEmpty else { return }
+        gameManager.firstName = firstName
+        gameManager.lastName = lastName
+        withAnimation {
+            showInstructions = true
+            firstNameFocused = false
+            lastNameFocused = false
         }
     }
-}
-
-#Preview {
-    InstructionsView()
 }

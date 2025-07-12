@@ -28,15 +28,7 @@ struct HomeView: View {
     @State private var animateError = false
     @State private var logoRotation: Angle = .degrees(0)
     @State private var gameLogoCenterY: CGFloat = 0
-
-    @State private var firstName: String = ""
-    @State private var lastName: String = ""
     
-    @State private var showNameEntry = false
-
-    @FocusState private var firstNameFieldIsFocused: Bool
-    @FocusState private var lastNameFieldIsFocused: Bool
-
     @State private var splitViewVisibility: NavigationSplitViewVisibility = .automatic
     
     @State private var playButtonPulse = false
@@ -215,103 +207,29 @@ struct HomeView: View {
                                             .preference(key: GameLogoCenterKey.self, value: geo.frame(in: .global).midY)
                                     }
                                 )
-                                .offset(y: (keyboardObserver.keyboardHeight > 0 && showNameEntry) ? 50 : 0)
+                                .offset(y: (keyboardObserver.keyboardHeight > 0) ? 50 : 0)
                                 .animation(.easeInOut(duration: 0.38), value: keyboardObserver.keyboardHeight)
                                 .onTapGesture {
                                     updateGradientColors()
                                 }
 
                             ZStack {
-                                if showNameEntry {
-                                    ZStack {
-                                        Color.black.opacity(0.001)
-                                            .ignoresSafeArea()
-                                            .onTapGesture {
-                                                withAnimation {
-                                                    showNameEntry = false
-                                                    firstNameFieldIsFocused = false
-                                                    lastNameFieldIsFocused = false
-                                                }
-                                            }
-                                        VStack(spacing: 16) {
-                                            TextField("First Name", text: $firstName)
-                                                .textFieldStyle(.roundedBorder)
-                                                .padding(.horizontal)
-                                                .focused($firstNameFieldIsFocused)
-                                                .submitLabel(.next)
-                                                .onSubmit {
-                                                    lastNameFieldIsFocused = true
-                                                }
-                                            TextField("Last Name", text: $lastName)
-                                                .textFieldStyle(.roundedBorder)
-                                                .padding(.horizontal)
-                                                .focused($lastNameFieldIsFocused)
-                                                .submitLabel(.go)
-                                                .onSubmit {
-                                                    startGame()
-                                                }
-                                            Button(action: {
-                                                startGame()
-                                            }) {
-                                                Text("Start Game")
-                                                    .font(.headline)
-                                                    .frame(maxWidth: .infinity)
-                                                    .padding()
-                                                    .background(.ultraThinMaterial)
-                                                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                                            }
-                                            .padding(.horizontal)
-                                            .disabled(firstName.isEmpty || lastName.isEmpty)
-                                        }
-                                        .padding(.top, 8)
-                                        .frame(maxWidth: 380)
-                                        .padding()
-                                        .background(
-                                            ZStack {
-                                                RoundedRectangle(cornerRadius: 34, style: .continuous)
-                                                    .fill(.ultraThinMaterial)
-                                                RoundedRectangle(cornerRadius: 34, style: .continuous)
-                                                    .stroke(LinearGradient(
-                                                        gradient: Gradient(colors: [Color.white.opacity(0.38), Color.white.opacity(0.1)]),
-                                                        startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.5)
-                                                RoundedRectangle(cornerRadius: 34, style: .continuous)
-                                                    .strokeBorder(Color.white.opacity(0.12), lineWidth: 6)
-                                                    .blur(radius: 1)
-                                                    .offset(y: 2)
-                                            }
-                                        )
-                                        .cornerRadius(34)
-                                        .shadow(color: Color.black.opacity(0.09), radius: 18, y: 8)
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 34, style: .continuous)
-                                                .stroke(Color.white.opacity(0.08), lineWidth: 1)
-                                        )
-                                        .padding(.horizontal, 20)
-                                        .onTapGesture { /* absorb taps */ }
+                                Image("playButton")
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(minHeight: 100, maxHeight: 120)
+                                    .scaleEffect(playButtonPulse ? 1.2 : 0.85)
+                                    .animation(Animation.easeInOut(duration: 1.2).repeatForever(autoreverses: true), value: playButtonPulse)
+                                    .padding(.top, -80)
+                                    .onTapGesture {
+                                        showInstructions = true
                                     }
-                                } else {
-                                    Image("playButton")
-                                        .resizable()
-                                        .scaledToFit()
-                                        .frame(minHeight: 100, maxHeight: 120)
-                                        .scaleEffect(playButtonPulse ? 1.2 : 0.85)
-                                        .animation(Animation.easeInOut(duration: 1.2).repeatForever(autoreverses: true), value: playButtonPulse)
-                                        .padding(.top, -80)
-                                        .onTapGesture {
-                                            withAnimation {
-                                                showNameEntry = true
-                                            }
-                                            DispatchQueue.main.async {
-                                                firstNameFieldIsFocused = true
-                                            }
+                                    .onAppear {
+                                        playButtonPulse = false
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) {
+                                            playButtonPulse = true
                                         }
-                                        .onAppear {
-                                            playButtonPulse = false
-                                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) {
-                                                playButtonPulse = true
-                                            }
-                                        }
-                                }
+                                    }
                             }
                         }
                         Spacer()
@@ -352,38 +270,9 @@ struct HomeView: View {
                 if showPINOverlay {
                     pinOverlay
                 }
-                
-                // Instructions Overlay moved here, inside main ZStack, no duplicate background/logo
-                if showInstructions {
-                    ZStack {
-                        Color.black.opacity(0.26)
-                            .ignoresSafeArea()
-                            .onTapGesture { showInstructions = false }
-                        InstructionsView {
-                            showInstructions = false
-                        }
-                        .background(.ultraThinMaterial)
-                        .overlay(
-                            VStack {
-                                HStack {
-                                    Button(action: { showInstructions = false }) {
-                                        Image(systemName: "xmark.circle.fill")
-                                            .font(.largeTitle)
-                                            .foregroundColor(.primary)
-                                            .padding()
-                                    }
-                                    Spacer()
-                                }
-                                Spacer()
-                            }
-                        )
-                        .clipShape(RoundedRectangle(cornerRadius: 0))
-                        .shadow(radius: 32)
-                        .edgesIgnoringSafeArea(.all)
-                    }
-                    .transition(.opacity)
-                    .zIndex(100)
-                }
+            }
+            .fullScreenCover(isPresented: $showInstructions) {
+                InstructionsView()
             }
             .onAppear {
                 updateGradientColors()
@@ -507,15 +396,6 @@ struct HomeView: View {
                     logoAnimationStates[index] = LogoAnimationState()
                 }
             }
-        }
-    }
-    
-    private func startGame() {
-        gameManager.firstName = firstName
-        gameManager.lastName = lastName
-        withAnimation {
-            showInstructions = true
-            showNameEntry = false
         }
     }
 }
