@@ -5,7 +5,6 @@ struct GamePlayView: View {
     // Stubs for undo/reset logic
     @State private var canUndo: Bool = false
     @State private var canReset: Bool = true
-    @State private var showResetConfirm: Bool = false
     @State private var showSubmitConfirm: Bool = false
     @State private var timerValue: Int = 60
     // (Replace with real timer logic in next phases)
@@ -57,31 +56,6 @@ struct GamePlayView: View {
             VStack(spacing: 0) {
                 // Top Bar
                 HStack {
-                    HStack(spacing: 16) {
-                        Button(action: { /* Undo logic */ }) {
-                            Image(systemName: "arrow.uturn.backward.circle.fill")
-                                .font(.system(size: 30, weight: .bold))
-                        }
-                        .disabled(!canUndo)
-                        .opacity(canUndo ? 1.0 : 0.4)
-                        .accessibilityLabel("Undo")
-
-                        Button(action: { showResetConfirm = true }) {
-                            Image(systemName: "arrow.clockwise.circle.fill")
-                                .font(.system(size: 28, weight: .bold))
-                        }
-                        .disabled(!canReset)
-                        .opacity(canReset ? 1.0 : 0.4)
-                        .accessibilityLabel("Reset Board")
-                        .confirmationDialog("Are you sure you want to reset the board?", isPresented: $showResetConfirm, titleVisibility: .visible) {
-                            Button("Reset All", role: .destructive) {
-                                // Reset logic
-                                canUndo = false
-                                canReset = false
-                            }
-                            Button("Cancel", role: .cancel) {}
-                        }
-                    }
                     Spacer()
                     if gameManager.timerEnabled {
                         HStack(spacing: 6) {
@@ -161,26 +135,68 @@ struct GamePlayView: View {
             }
         }
         .overlay(alignment: .bottom) {
-            HStack {
-                Spacer()
+            ZStack {
                 Button(action: { showSubmitConfirm = true }) {
                     Text("Submit")
                         .font(.title3.bold())
                         .frame(width: 160, height: 48)
-                        .background(Color.accentColor)
-                        .foregroundColor(.white)
-                        .cornerRadius(12)
+                        .foregroundColor(.accentColor)
+                        .background(
+                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                .fill(.ultraThinMaterial)
+                        )
+                        .cornerRadius(24)
                         .shadow(radius: 2, y: 1)
                 }
+                .frame(maxWidth: .infinity, alignment: .center)
                 .confirmationDialog("Submit your assignments?", isPresented: $showSubmitConfirm, titleVisibility: .visible) {
                     Button("Submit", role: .destructive) {
                         // Submission logic (stub)
                     }
                     Button("Cancel", role: .cancel) {}
                 }
-                Spacer()
+
+                HStack(spacing: 10) {
+                    Button(action: {
+                        // Undo logic (stub)
+                    }) {
+                        Text("Undo")
+                            .font(.body.bold())
+                            .frame(width: 110, height: 48)
+                            .foregroundColor(.primary)
+                            .background(
+                                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                    .fill(.ultraThinMaterial)
+                            )
+                            .cornerRadius(24)
+                            .shadow(radius: 2, y: 1)
+                            .opacity(canUndo ? 1.0 : 0.4)
+                    }
+                    .disabled(!canUndo)
+
+                    Button(action: {
+                        // Reset logic executed directly
+                        canUndo = false
+                        canReset = false
+                    }) {
+                        Text("Reset")
+                            .font(.body.bold())
+                            .frame(width: 110, height: 48)
+                            .foregroundColor(.primary)
+                            .background(
+                                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                    .fill(.ultraThinMaterial)
+                            )
+                            .cornerRadius(24)
+                            .shadow(radius: 2, y: 1)
+                            .opacity(canReset ? 1.0 : 0.4)
+                    }
+                    .disabled(!canReset)
+
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, 20)
             }
-            .padding(.bottom, 22)
         }
         .onAppear {
             timerValue = Int(gameManager.timerDuration)
