@@ -1,7 +1,186 @@
 import SwiftUI
+import Combine
+import Foundation
+
+private struct ScentBoxesRowView: View {
+    let fixedHeight: CGFloat
+    let fixedWidth: CGFloat
+    let cardCornerRadius: CGFloat
+    let scentCardLabelHeightScaled: CGFloat
+    
+    @EnvironmentObject private var gameManager: GameManager
+    
+    @Binding var selectedBoxID: UUID?
+    @Binding var selectedCardID: UUID?
+    @Binding var cardAssignments: [UUID: UUID]
+    @Binding var moveHistory: [GamePlayView.MoveRecord]
+    @Binding var canUndo: Bool
+    @Binding var canReset: Bool
+    
+    var body: some View {
+        GeometryReader { (scentGeo: GeometryProxy) in
+            HStack(spacing: 18) {
+                ForEach(gameManager.scentBoxes) { box in
+                    VStack(spacing: 7) {
+                        ZStack {
+                            ScentBoxCard(box: box, height: fixedHeight, width: fixedWidth, cornerRadius: cardCornerRadius)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: cardCornerRadius)
+                                        .stroke(selectedBoxID == box.id ? Color.accentColor : Color.clear, lineWidth: 3)
+                                )
+                                .shadow(color: selectedBoxID == box.id ? Color.accentColor.opacity(0.6) : Color.black.opacity(0.07), radius: selectedBoxID == box.id ? 8 : 4, y: selectedBoxID == box.id ? 4 : 2)
+                                .onTapGesture {
+                                    handleBoxTap(box: box)
+                                }
+                                .onDrop(of: ["public.text"], isTargeted: nil) { providers in
+                                    handleBoxDrop(providers: providers, box: box)
+                                }
+                            if let assignedCardID = cardAssignments[box.id], let assignedLogo = gameManager.rideLogos.first(where: { $0.id == assignedCardID }) {
+                                RideLogoCard(logo: assignedLogo, height: fixedHeight, width: fixedWidth, cornerRadius: cardCornerRadius)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: cardCornerRadius)
+                                            .stroke(selectedCardID == assignedCardID ? Color.accentColor : Color.clear, lineWidth: 3)
+                                    )
+                                    .shadow(color: selectedCardID == assignedCardID ? Color.accentColor.opacity(0.6) : Color.black.opacity(0.06), radius: selectedCardID == assignedCardID ? 8 : 3, y: selectedCardID == assignedCardID ? 4 : 2)
+                                    .onTapGesture(count: 2) {
+                                        handleCardUnassign(boxID: box.id, assignedCardID: assignedCardID)
+                                    }
+                                    .draggable(assignedCardID.uuidString) {
+                                        RideLogoCard(logo: assignedLogo, height: fixedHeight, width: fixedWidth, cornerRadius: cardCornerRadius)
+                                    }
+                            }
+                        }
+                        Text(box.label)
+                            .font(.subheadline.bold())
+                            .multilineTextAlignment(.center)
+                            .frame(width: fixedWidth)
+                            .foregroundColor(.primary)
+                            .frame(height: scentCardLabelHeightScaled, alignment: .top)
+                    }
+                }
+            }
+            .frame(height: fixedHeight + scentCardLabelHeightScaled, alignment: .top)
+            .frame(maxWidth: .infinity, alignment: .top)
+            // Responsive scent box vertical placement to better position on small & large screens
+            .offset(y: {
+                let minH: CGFloat = 700
+                let maxH: CGFloat = 900
+                let height = scentGeo.size.height
+                let t = max(0, min(1, (height - minH) / (maxH - minH)))
+                let offsetBottom = (height / 3) - height
+                let offsetTop = (height / 3) - height - 0.07 * height
+                return t * offsetBottom + (1 - t) * offsetTop
+            }())
+        }
+        .frame(height: fixedHeight + scentCardLabelHeightScaled)
+    }
+    
+    private func handleBoxTap(box: ScentBox) {
+        withAnimation {
+            if let selectedCard = selectedCardID {
+                moveHistory.append(GamePlayView.MoveRecord(previousAssignments: cardAssignments, description: "Assign card to box"))
+                cardAssignments[box.id] = selectedCard
+                selectedCardID = nil
+                selectedBoxID = nil
+                canUndo = true
+                canReset = !cardAssignments.isEmpty
+            } else {
+                selectedBoxID = (selectedBoxID == box.id) ? nil : box.id
+            }
+        }
+    }
+    private func handleBoxDrop(providers: [NSItemProvider], box: ScentBox) -> Bool {
+        if let first = providers.first {
+            _ = first.loadObject(ofClass: String.self) { (string: String?, error: Error?) in
+                if let idString = string, let uuid = UUID(uuidString: idString) {
+                    DispatchQueue.main.async {
+                        withAnimation(.easeInOut(duration: 0.25)) {
+                            if !(cardAssignments.values.contains(uuid)) {
+                                moveHistory.append(GamePlayView.MoveRecord(previousAssignments: cardAssignments, description: "Assign card to box via drop"))
+                                cardAssignments[box.id] = uuid
+                                selectedCardID = nil
+                                selectedBoxID = nil
+                                canUndo = true
+                                canReset = !cardAssignments.isEmpty
+                            }
+                        }
+                    }
+                }
+            }
+            return true
+        }
+        return false
+    }
+    private func handleCardUnassign(boxID: UUID, assignedCardID: UUID) {
+        withAnimation(.easeInOut(duration: 0.25)) {
+            moveHistory.append(GamePlayView.MoveRecord(previousAssignments: cardAssignments, description: "Unassign card via double tap"))
+            cardAssignments[boxID] = nil
+            if selectedCardID == assignedCardID { selectedCardID = nil }
+            canUndo = true
+            canReset = !cardAssignments.isEmpty
+        }
+    }
+}
+
+@available(*, deprecated, message: "Use ScentBoxesRowView instead")
+private func scentBoxesRowView(fixedHeight: CGFloat, fixedWidth: CGFloat, cardCornerRadius: CGFloat, scentCardLabelHeightScaled: CGFloat) -> some View {
+    // Placeholder deprecated forwarding function.
+    EmptyView()
+}
+
+private struct RideLogoDeckView: View {
+    let shuffledRideLogos: [RideLogo]
+    let assignedCardIDs: Set<UUID>
+    let cardsPerRow: Int
+    let fixedHeight: CGFloat
+    let fixedWidth: CGFloat
+    let cardCornerRadius: CGFloat
+    let row1HasLabel: Bool
+    let row2HasLabel: Bool
+    let cardLabelHeightScaled: CGFloat
+    let rideLogoButton: (RideLogo, CGFloat, CGFloat, CGFloat) -> AnyView
+    
+    var body: some View {
+        let unassignedLogos = shuffledRideLogos.filter { !assignedCardIDs.contains($0.id) }
+        if unassignedLogos.count <= cardsPerRow {
+            HStack(spacing: 18) {
+                ForEach(unassignedLogos) { logo in
+                    rideLogoButton(logo, fixedHeight, fixedWidth, cardCornerRadius)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .center)
+            .frame(height: fixedHeight + (row1HasLabel ? cardLabelHeightScaled : 0))
+            .padding(.horizontal, 24)
+        } else {
+            let splitIndexUnassigned = min(cardsPerRow, unassignedLogos.count)
+            let row1Unassigned = unassignedLogos.prefix(splitIndexUnassigned)
+            let row2Unassigned = unassignedLogos.suffix(unassignedLogos.count - splitIndexUnassigned)
+            VStack(spacing: 18) {
+                HStack(spacing: 18) {
+                    ForEach(row1Unassigned) { logo in
+                        rideLogoButton(logo, fixedHeight, fixedWidth, cardCornerRadius)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .center)
+                .frame(height: fixedHeight + (row1HasLabel ? cardLabelHeightScaled : 0))
+                .padding(.horizontal, 24)
+                HStack(spacing: 18) {
+                    ForEach(row2Unassigned) { logo in
+                        rideLogoButton(logo, fixedHeight, fixedWidth, cardCornerRadius)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .center)
+                .frame(height: fixedHeight + (row2HasLabel ? cardLabelHeightScaled : 0))
+                .padding(.horizontal, 24)
+            }
+        }
+    }
+}
 
 struct GamePlayView: View {
     @EnvironmentObject var gameManager: GameManager
+    @EnvironmentObject var statisticsManager: StatisticsManager
+    
     // Stubs for undo/reset logic
     @State private var canUndo: Bool = false
     @State private var canReset: Bool = true
@@ -22,36 +201,107 @@ struct GamePlayView: View {
     @State private var selectedCardID: UUID? = nil
     @State private var selectedBoxID: UUID? = nil
     @State private var cardAssignments: [UUID: UUID] = [:] // [boxID: cardID]
-    
+
     // New fixed size states for cards after first calculation
     @State private var fixedCardHeight: CGFloat? = nil
     @State private var fixedCardWidth: CGFloat? = nil
 
     // Move history struct for undo support
-    private struct MoveRecord {
+    struct MoveRecord {
         let previousAssignments: [UUID: UUID]
         let description: String
     }
     @State private var moveHistory: [MoveRecord] = []
     
+    // New states for submission result and timing
+    @State private var showResult: Bool = false
+    @State private var resultSummary: SubmissionResult? = nil
+    @State private var startTime: Date? = nil
+    
     private let cardsPerRow = 7
 
-    private var backgroundGradientColors: [Color] {
-        // Use shuffledRideLogos here to get recent logos for gradient colors
-        let logos = recentRideLogoIDs.compactMap { id in
-            shuffledRideLogos.first(where: { $0.id == id })
-        }
-        var colors = logos.prefix(3).map { $0.backgroundColor.swiftUIColor }
+    struct SubmissionResult {
+        let score: Int
+        let total: Int
+        let correct: [UUID]
+        let incorrect: [UUID]
+        let timeTaken: TimeInterval?
+        let boxResults: [(ScentBox, RideLogo?, Bool)]
+    }
+    
+    // MARK: - Layout Calculation Extracted Properties
+    private var layout: LayoutValues {
+        LayoutValues(
+            shuffledRideLogos: shuffledRideLogos,
+            cardsPerRow: cardsPerRow,
+            fixedCardHeight: fixedCardHeight,
+            fixedCardWidth: fixedCardWidth
+        )
+    }
+    
+    private struct LayoutValues {
+        let rideRows: Int
+        let rowSpacing: CGFloat
+        let splitIndex: Int
+        let row1HasLabel: Bool
+        let row2HasLabel: Bool
+        let cardHeight: CGFloat
+        let cardWidth: CGFloat
+        let cardCornerRadius: CGFloat
+        let cardLabelHeightScaled: CGFloat
+        let scentCardLabelHeightScaled: CGFloat
+        let fixedHeight: CGFloat
+        let fixedWidth: CGFloat
         
-        // Fill up to 3 colors
-        if colors.count == 0 {
-            return [Color.accentColor, Color(.systemBackground)]
-        } else if colors.count == 1 {
-            colors.append(contentsOf: [colors[0].opacity(0.6), colors[0].opacity(0.3)])
-        } else if colors.count == 2 {
-            colors.append(colors[1].opacity(0.6))
+        init(shuffledRideLogos: [RideLogo], cardsPerRow: Int, fixedCardHeight: CGFloat?, fixedCardWidth: CGFloat?) {
+            let topBarHeight: CGFloat = 40
+            let scentBoxHeight: CGFloat = 210
+            let rowHeight: CGFloat = 180
+            let rowSpacing: CGFloat = shuffledRideLogos.count > cardsPerRow ? 18 : 0
+            let rideRows = shuffledRideLogos.count <= cardsPerRow ? 1 : 2
+            let scentCardLabelHeight: CGFloat = 26
+            let rideCardLabelHeight: CGFloat = 22
+            let splitIndex = min(cardsPerRow, shuffledRideLogos.count)
+            let row1 = shuffledRideLogos.prefix(splitIndex)
+            let row2 = shuffledRideLogos.suffix(shuffledRideLogos.count - splitIndex)
+            let row1HasLabel: Bool
+            let row2HasLabel: Bool
+            if rideRows == 2 {
+                row1HasLabel = row1.contains(where: { $0.showName })
+                row2HasLabel = row2.contains(where: { $0.showName })
+            } else {
+                row1HasLabel = shuffledRideLogos.contains(where: { $0.showName })
+                row2HasLabel = false
+            }
+
+            let availableHeight: CGFloat = UIScreen.main.bounds.height
+            let scentLabelBlock = scentBoxHeight + scentCardLabelHeight
+            let bottomSpacer: CGFloat = 16
+            let rideDeckHeight = CGFloat(rideRows) * rowHeight + CGFloat(rideRows - 1) * rowSpacing
+            let rideLabelHeights: CGFloat = (row1HasLabel ? rideCardLabelHeight : 0) + (row2HasLabel ? rideCardLabelHeight : 0)
+            let extraSpacingForLabels: CGFloat = (row1HasLabel || row2HasLabel) ? rowSpacing : 0
+            let neededHeight = topBarHeight + scentLabelBlock + rowSpacing + rideDeckHeight + rideLabelHeights + extraSpacingForLabels + bottomSpacer
+            let scale = min(1, availableHeight / neededHeight)
+            let cardHeight = scentBoxHeight * scale
+            let cardWidth = 160 * scale
+            let cardCornerRadius = 24 * (cardHeight / 180)
+            let cardLabelHeightScaled = rideCardLabelHeight * scale
+            let scentCardLabelHeightScaled = scentCardLabelHeight * scale
+            let fixedHeight = fixedCardHeight ?? cardHeight
+            let fixedWidth = fixedCardWidth ?? cardWidth
+            self.rideRows = rideRows
+            self.rowSpacing = rowSpacing
+            self.splitIndex = splitIndex
+            self.row1HasLabel = row1HasLabel
+            self.row2HasLabel = row2HasLabel
+            self.cardHeight = cardHeight
+            self.cardWidth = cardWidth
+            self.cardCornerRadius = cardCornerRadius
+            self.cardLabelHeightScaled = cardLabelHeightScaled
+            self.scentCardLabelHeightScaled = scentCardLabelHeightScaled
+            self.fixedHeight = fixedHeight
+            self.fixedWidth = fixedWidth
         }
-        return Array(colors.prefix(3))
     }
 
     var body: some View {
@@ -73,463 +323,7 @@ struct GamePlayView: View {
                 .fill(.ultraThinMaterial)
                 .ignoresSafeArea()
 
-//            Color(.systemBackground).ignoresSafeArea()
-
-            GeometryReader { geo in
-                let availableHeight = geo.size.height
-                
-                let topBarHeight: CGFloat = 40
-                let scentBoxHeight: CGFloat = 210
-                let rowHeight: CGFloat = 180
-                let rowSpacing: CGFloat = shuffledRideLogos.count > cardsPerRow ? 18 : 0
-                let rideRows = shuffledRideLogos.count <= cardsPerRow ? 1 : 2
-                let bottomSpacer: CGFloat = 16
-
-                // New variables for labels
-                let scentCardLabelHeight: CGFloat = 26
-                let rideCardLabelHeight: CGFloat = 22
-                let scentLabelBlock = scentBoxHeight + scentCardLabelHeight
-
-                // Calculate if any logo in each ride row shows name
-                let splitIndex = min(cardsPerRow, shuffledRideLogos.count)
-                let row1 = shuffledRideLogos.prefix(splitIndex)
-                let row2 = shuffledRideLogos.suffix(shuffledRideLogos.count - splitIndex)
-                let row1HasLabel = rideRows == 2 ? row1.contains(where: { $0.showName }) : shuffledRideLogos.contains(where: { $0.showName })
-                let row2HasLabel = rideRows == 2 ? row2.contains(where: { $0.showName }) : false
-
-                // Calculate ride deck height (card heights only)
-                let rideDeckHeight = CGFloat(rideRows) * rowHeight + CGFloat(rideRows - 1) * rowSpacing
-                
-                // Add label heights for ride rows where any logo shows name
-                let rideLabelHeights: CGFloat = (row1HasLabel ? rideCardLabelHeight : 0) + (row2HasLabel ? rideCardLabelHeight : 0)
-
-                // Add an extra rowSpacing below ride rows if there are labels to separate from bottom spacer
-                let extraSpacingForLabels: CGFloat = (row1HasLabel || row2HasLabel) ? rowSpacing : 0
-
-                // Compose neededHeight with labels included
-                let neededHeight = topBarHeight + scentLabelBlock + rowSpacing + rideDeckHeight + rideLabelHeights + extraSpacingForLabels + bottomSpacer
-
-                // Calculate scale to fit content vertically
-                let scale = min(1, availableHeight / neededHeight) // card scale based on availableHeight
-                let paddingScale = min(1, scale * 0.7) // faster shrink for paddings/spacers for better fit
-                
-                // Added: define rowSpacingScale for faster shrinking vertical spacing between ride rows
-                let rowSpacingScale = min(1, scale * 0.2)
-
-                // Scaled sizes for cards (cards keep original scaling)
-                let cardHeight = scentBoxHeight * scale
-                let cardWidth = 160 * scale
-                let cardCornerRadius = 24 * (cardHeight / 180)
-                let cardLabelHeightScaled = rideCardLabelHeight * scale
-                let scentCardLabelHeightScaled = scentCardLabelHeight * scale
-                
-                // Fix card sizes on first appearance
-                let fixedHeight = fixedCardHeight ?? cardHeight
-                let fixedWidth = fixedCardWidth ?? cardWidth
-
-                VStack(spacing: 0) {
-                    // Top Bar
-                    HStack {
-                        Spacer()
-                        if gameManager.timerEnabled {
-                            HStack(spacing: 6) {
-                                Image(systemName: "timer")
-                                    .font(.system(size: 19))
-                                    .foregroundColor(.accentColor)
-                                Text(timerString)
-                                    .font(.headline.monospacedDigit())
-                                    .foregroundColor(.accentColor)
-                            }
-                            .padding(.trailing, 4)
-                        }
-                    }
-                    .frame(height: topBarHeight)
-                    .padding(.top, 6)
-                    .padding(.horizontal)
-
-                    GeometryReader { scentGeo in
-                        HStack(spacing: 18) {
-                            // Always use gameManager.scentBoxes in order provided, never shuffled
-                            ForEach(gameManager.scentBoxes) { box in
-                                VStack(spacing: 7) {
-                                    ZStack {
-                                        ScentBoxCard(box: box, height: fixedHeight, width: fixedWidth, cornerRadius: cardCornerRadius)
-                                            .overlay(
-                                                RoundedRectangle(cornerRadius: cardCornerRadius)
-                                                    .stroke(selectedBoxID == box.id ? Color.accentColor : Color.clear, lineWidth: 3)
-                                            )
-                                            .shadow(color: selectedBoxID == box.id ? Color.accentColor.opacity(0.6) : Color.black.opacity(0.07), radius: selectedBoxID == box.id ? 8 : 4, y: selectedBoxID == box.id ? 4 : 2)
-                                            .onTapGesture {
-                                                withAnimation {
-                                                    if let selectedCard = selectedCardID {
-                                                        // Record move before assignment
-                                                        moveHistory.append(MoveRecord(previousAssignments: cardAssignments, description: "Assign card to box"))
-                                                        cardAssignments[box.id] = selectedCard
-                                                        selectedCardID = nil
-                                                        selectedBoxID = nil
-                                                        // After change update undo/reset states
-                                                        canUndo = true
-                                                        canReset = !cardAssignments.isEmpty
-                                                    } else {
-                                                        // Toggle selection of box
-                                                        if selectedBoxID == box.id {
-                                                            selectedBoxID = nil
-                                                        } else {
-                                                            selectedBoxID = box.id
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            .onDrop(of: ["public.text"], isTargeted: nil) { providers in
-                                                if let first = providers.first {
-                                                    _ = first.loadObject(ofClass: String.self) { string, error in
-                                                        if let idString = string, let uuid = UUID(uuidString: idString) {
-                                                            DispatchQueue.main.async {
-                                                                withAnimation(.easeInOut(duration: 0.25)) {
-                                                                    // Only assign if not already assigned to a box
-                                                                    if !(cardAssignments.values.contains(uuid)) {
-                                                                        // Record move before assignment
-                                                                        moveHistory.append(MoveRecord(previousAssignments: cardAssignments, description: "Assign card to box via drop"))
-                                                                        cardAssignments[box.id] = uuid
-                                                                        selectedCardID = nil
-                                                                        selectedBoxID = nil
-                                                                        // After change update undo/reset states
-                                                                        canUndo = true
-                                                                        canReset = !cardAssignments.isEmpty
-                                                                    }
-                                                                    // else: could add shake/fade animation for invalid drop
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                    return true
-                                                }
-                                                return false
-                                            }
-
-                                        // Show assigned card on top if any
-                                        if let assignedCardID = cardAssignments[box.id],
-                                           let assignedLogo = shuffledRideLogos.first(where: { $0.id == assignedCardID }) {
-                                            RideLogoCard(logo: assignedLogo, height: fixedHeight, width: fixedWidth, cornerRadius: cardCornerRadius)
-                                                .overlay(
-                                                    RoundedRectangle(cornerRadius: cardCornerRadius)
-                                                        .stroke(selectedCardID == assignedCardID ? Color.accentColor : Color.clear, lineWidth: 3)
-                                                )
-                                                .shadow(color: selectedCardID == assignedCardID ? Color.accentColor.opacity(0.6) : Color.black.opacity(0.06), radius: selectedCardID == assignedCardID ? 8 : 3, y: selectedCardID == assignedCardID ? 4 : 2)
-                                                // Double tap to unassign the card from the box with animation
-                                                .onTapGesture(count: 2) {
-                                                    withAnimation(.easeInOut(duration: 0.25)) {
-                                                        // Record move before unassignment
-                                                        moveHistory.append(MoveRecord(previousAssignments: cardAssignments, description: "Unassign card via double tap"))
-                                                        cardAssignments[box.id] = nil
-                                                        // Clear selection if this card was selected
-                                                        if selectedCardID == assignedCardID {
-                                                            selectedCardID = nil
-                                                        }
-                                                        // After change update undo/reset states
-                                                        canUndo = true
-                                                        canReset = !cardAssignments.isEmpty
-                                                    }
-                                                }
-                                                // Both drag-out and double-tap unassign the card
-                                                .draggable(assignedCardID.uuidString) {
-                                                    // Future: dragging from box to hand to unassign (not implemented yet)
-                                                    // Placeholder for drag item preview:
-                                                    RideLogoCard(logo: assignedLogo, height: fixedHeight, width: fixedWidth, cornerRadius: cardCornerRadius)
-                                                }
-                                        }
-                                    }
-                                    Text(box.label)
-                                        .font(.subheadline.bold())
-                                        .multilineTextAlignment(.center)
-                                        .frame(width: fixedWidth)
-                                        .foregroundColor(.primary)
-                                        .frame(height: scentCardLabelHeightScaled, alignment: .top)
-                                }
-                            }
-                        }
-                        .frame(height: fixedHeight + scentCardLabelHeightScaled, alignment: .top)
-                        .frame(maxWidth: .infinity, alignment: .top)
-                        // Responsive scent box vertical placement to better position on small & large screens
-                        .offset(y: {
-                            let minH: CGFloat = 700
-                            let maxH: CGFloat = 900
-                            let t = max(0, min(1, (geo.size.height - minH) / (maxH - minH)))
-                            let offsetBottom = (geo.size.height / 3) - scentGeo.size.height
-                            // Offset top is slightly below the bottom of top third on smallest screens to keep boxes from being too high
-                            let offsetTop = (geo.size.height / 3) - scentGeo.size.height - 0.07 * geo.size.height
-                            return t * offsetBottom + (1 - t) * offsetTop
-                        }())
-                    }
-                    .frame(height: fixedHeight + scentCardLabelHeightScaled) // fix GeometryReader height
-
-                    // Removed Spacers above and below scent boxes
-
-                    GeometryReader { innerGeo in
-                        VStack {
-                            Spacer() // Push ride logos down within this area
-                            // Ride Logo Deck: use shuffledRideLogos instead of gameManager.rideLogos
-
-                            // Filter ride logos that are NOT assigned to any box
-                            let assignedCardIDs = Set(cardAssignments.values)
-                            let unassignedLogos = shuffledRideLogos.filter { !assignedCardIDs.contains($0.id) }
-
-                            if unassignedLogos.count <= cardsPerRow {
-                                let totalWidth = CGFloat(unassignedLogos.count) * fixedWidth + CGFloat(max(0, unassignedLogos.count - 1)) * 18
-                                let fits = totalWidth + 48 <= innerGeo.size.width
-                                if fits {
-                                    HStack(spacing: 18) {
-                                        ForEach(unassignedLogos) { logo in
-                                            Button {
-                                                withAnimation(.easeInOut(duration: 0.3)) {
-                                                    if let selectedBox = selectedBoxID {
-                                                        // Record move before assignment
-                                                        moveHistory.append(MoveRecord(previousAssignments: cardAssignments, description: "Assign card to box"))
-                                                        cardAssignments[selectedBox] = logo.id
-                                                        selectedCardID = nil
-                                                        selectedBoxID = nil
-                                                        // After change update undo/reset states
-                                                        canUndo = true
-                                                        canReset = !cardAssignments.isEmpty
-                                                    } else {
-                                                        if selectedCardID == logo.id {
-                                                            selectedCardID = nil
-                                                        } else {
-                                                            selectedCardID = logo.id
-                                                        }
-                                                    }
-                                                }
-                                                // Update recentRideLogoIDs and nextGradientColorSlot to affect radial gradient colors
-                                                // Only applies to ride cards in hand (unassigned) and uses shuffledRideLogos for lookup
-                                                withAnimation(.easeInOut(duration: 0.3)) {
-                                                    if let existingIndex = recentRideLogoIDs.firstIndex(of: logo.id) {
-                                                        recentRideLogoIDs[existingIndex] = logo.id
-                                                    } else {
-                                                        if recentRideLogoIDs.count < 3 {
-                                                            recentRideLogoIDs.append(logo.id)
-                                                            if recentRideLogoIDs.count == 3 {
-                                                                nextGradientColorSlot = (recentRideLogoIDs.count - 1) % 3
-                                                            }
-                                                        } else {
-                                                            recentRideLogoIDs[nextGradientColorSlot] = logo.id
-                                                            nextGradientColorSlot = (nextGradientColorSlot + 1) % 3
-                                                        }
-                                                    }
-                                                }
-                                            } label: {
-                                                RideLogoCard(logo: logo, height: fixedHeight, width: fixedWidth, cornerRadius: cardCornerRadius)
-                                                    .overlay(
-                                                        RoundedRectangle(cornerRadius: cardCornerRadius)
-                                                            .stroke(selectedCardID == logo.id ? Color.accentColor : Color.clear, lineWidth: 3)
-                                                    )
-                                                    .shadow(color: selectedCardID == logo.id ? Color.accentColor.opacity(0.6) : Color.black.opacity(0.06), radius: selectedCardID == logo.id ? 8 : 3, y: selectedCardID == logo.id ? 4 : 2)
-                                            }
-                                            .buttonStyle(PlainButtonStyle())
-                                            .draggable(logo.id.uuidString) {
-                                                RideLogoCard(logo: logo, height: fixedHeight, width: fixedWidth, cornerRadius: cardCornerRadius)
-                                            }
-                                        }
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .center)
-                                    .frame(height: fixedHeight + (row1HasLabel ? cardLabelHeightScaled : 0))
-                                    .padding(.horizontal, 24 * paddingScale) // Changed to paddingScale
-                                } else {
-                                    ScrollView(.horizontal, showsIndicators: false) {
-                                        HStack(spacing: 18) {
-                                            ForEach(unassignedLogos) { logo in
-                                                Button {
-                                                    withAnimation(.easeInOut(duration: 0.3)) {
-                                                        if let selectedBox = selectedBoxID {
-                                                            // Record move before assignment
-                                                            moveHistory.append(MoveRecord(previousAssignments: cardAssignments, description: "Assign card to box"))
-                                                            cardAssignments[selectedBox] = logo.id
-                                                            selectedCardID = nil
-                                                            selectedBoxID = nil
-                                                            // After change update undo/reset states
-                                                            canUndo = true
-                                                            canReset = !cardAssignments.isEmpty
-                                                        } else {
-                                                            if selectedCardID == logo.id {
-                                                                selectedCardID = nil
-                                                            } else {
-                                                                selectedCardID = logo.id
-                                                            }
-                                                        }
-                                                    }
-                                                    // Update recentRideLogoIDs and nextGradientColorSlot to affect radial gradient colors
-                                                    // Only applies to ride cards in hand (unassigned) and uses shuffledRideLogos for lookup
-                                                    withAnimation(.easeInOut(duration: 0.3)) {
-                                                        if let existingIndex = recentRideLogoIDs.firstIndex(of: logo.id) {
-                                                            recentRideLogoIDs[existingIndex] = logo.id
-                                                        } else {
-                                                            if recentRideLogoIDs.count < 3 {
-                                                                recentRideLogoIDs.append(logo.id)
-                                                                if recentRideLogoIDs.count == 3 {
-                                                                    nextGradientColorSlot = (recentRideLogoIDs.count - 1) % 3
-                                                                }
-                                                            } else {
-                                                                recentRideLogoIDs[nextGradientColorSlot] = logo.id
-                                                                nextGradientColorSlot = (nextGradientColorSlot + 1) % 3
-                                                            }
-                                                        }
-                                                    }
-                                                } label: {
-                                                    RideLogoCard(logo: logo, height: fixedHeight, width: fixedWidth, cornerRadius: cardCornerRadius)
-                                                        .overlay(
-                                                            RoundedRectangle(cornerRadius: cardCornerRadius)
-                                                                .stroke(selectedCardID == logo.id ? Color.accentColor : Color.clear, lineWidth: 3)
-                                                        )
-                                                        .shadow(color: selectedCardID == logo.id ? Color.accentColor.opacity(0.6) : Color.black.opacity(0.06), radius: selectedCardID == logo.id ? 8 : 3, y: selectedCardID == logo.id ? 4 : 2)
-                                                }
-                                                .buttonStyle(PlainButtonStyle())
-                                                .draggable(logo.id.uuidString) {
-                                                    RideLogoCard(logo: logo, height: fixedHeight, width: fixedWidth, cornerRadius: cardCornerRadius)
-                                                }
-                                            }
-                                        }
-                                    }
-                                    .frame(height: fixedHeight + (row1HasLabel ? cardLabelHeightScaled : 0))
-                                    .padding(.horizontal, 24 * paddingScale) // Changed to paddingScale
-                                }
-                            } else {
-                                // Split into two rows with centered HStacks
-                                // Split unassigned logos into rows
-                                let splitIndexUnassigned = min(cardsPerRow, unassignedLogos.count)
-                                let row1Unassigned = unassignedLogos.prefix(splitIndexUnassigned)
-                                let row2Unassigned = unassignedLogos.suffix(unassignedLogos.count - splitIndexUnassigned)
-                                
-                                VStack(spacing: (rowSpacing + (row1HasLabel || row2HasLabel ? cardLabelHeightScaled : 0)) * rowSpacingScale) { // Changed to rowSpacingScale
-                                    HStack(spacing: 18) {
-                                        ForEach(row1Unassigned) { logo in
-                                            Button {
-                                                withAnimation(.easeInOut(duration: 0.3)) {
-                                                    if let selectedBox = selectedBoxID {
-                                                        // Record move before assignment
-                                                        moveHistory.append(MoveRecord(previousAssignments: cardAssignments, description: "Assign card to box"))
-                                                        cardAssignments[selectedBox] = logo.id
-                                                        selectedCardID = nil
-                                                        selectedBoxID = nil
-                                                        // After change update undo/reset states
-                                                        canUndo = true
-                                                        canReset = !cardAssignments.isEmpty
-                                                    } else {
-                                                        if selectedCardID == logo.id {
-                                                            selectedCardID = nil
-                                                        } else {
-                                                            selectedCardID = logo.id
-                                                        }
-                                                    }
-                                                }
-                                                // Update recentRideLogoIDs and nextGradientColorSlot to affect radial gradient colors
-                                                // Only applies to ride cards in hand (unassigned) and uses shuffledRideLogos for lookup
-                                                withAnimation(.easeInOut(duration: 0.3)) {
-                                                    if let existingIndex = recentRideLogoIDs.firstIndex(of: logo.id) {
-                                                        recentRideLogoIDs[existingIndex] = logo.id
-                                                    } else {
-                                                        if recentRideLogoIDs.count < 3 {
-                                                            recentRideLogoIDs.append(logo.id)
-                                                            if recentRideLogoIDs.count == 3 {
-                                                                nextGradientColorSlot = (recentRideLogoIDs.count - 1) % 3
-                                                            }
-                                                        } else {
-                                                            recentRideLogoIDs[nextGradientColorSlot] = logo.id
-                                                            nextGradientColorSlot = (nextGradientColorSlot + 1) % 3
-                                                        }
-                                                    }
-                                                }
-                                            } label: {
-                                                RideLogoCard(logo: logo, height: fixedHeight, width: fixedWidth, cornerRadius: cardCornerRadius)
-                                                    .overlay(
-                                                        RoundedRectangle(cornerRadius: cardCornerRadius)
-                                                            .stroke(selectedCardID == logo.id ? Color.accentColor : Color.clear, lineWidth: 3)
-                                                    )
-                                                    .shadow(color: selectedCardID == logo.id ? Color.accentColor.opacity(0.6) : Color.black.opacity(0.06), radius: selectedCardID == logo.id ? 8 : 3, y: selectedCardID == logo.id ? 4 : 2)
-                                            }
-                                            .buttonStyle(PlainButtonStyle())
-                                            .draggable(logo.id.uuidString) {
-                                                RideLogoCard(logo: logo, height: fixedHeight, width: fixedWidth, cornerRadius: cardCornerRadius)
-                                            }
-                                        }
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .center)
-                                    .frame(height: fixedHeight + (row1HasLabel ? cardLabelHeightScaled : 0))
-                                    .padding(.horizontal, 24 * paddingScale) // Changed to paddingScale
-                                    
-                                    HStack(spacing: 18) {
-                                        ForEach(row2Unassigned) { logo in
-                                            Button {
-                                                withAnimation(.easeInOut(duration: 0.3)) {
-                                                    if let selectedBox = selectedBoxID {
-                                                        // Record move before assignment
-                                                        moveHistory.append(MoveRecord(previousAssignments: cardAssignments, description: "Assign card to box"))
-                                                        cardAssignments[selectedBox] = logo.id
-                                                        selectedCardID = nil
-                                                        selectedBoxID = nil
-                                                        // After change update undo/reset states
-                                                        canUndo = true
-                                                        canReset = !cardAssignments.isEmpty
-                                                    } else {
-                                                        if selectedCardID == logo.id {
-                                                            selectedCardID = nil
-                                                        } else {
-                                                            selectedCardID = logo.id
-                                                        }
-                                                    }
-                                                }
-                                                // Update recentRideLogoIDs and nextGradientColorSlot to affect radial gradient colors
-                                                // Only applies to ride cards in hand (unassigned) and uses shuffledRideLogos for lookup
-                                                withAnimation(.easeInOut(duration: 0.3)) {
-                                                    if let existingIndex = recentRideLogoIDs.firstIndex(of: logo.id) {
-                                                        recentRideLogoIDs[existingIndex] = logo.id
-                                                    } else {
-                                                        if recentRideLogoIDs.count < 3 {
-                                                            recentRideLogoIDs.append(logo.id)
-                                                            if recentRideLogoIDs.count == 3 {
-                                                                nextGradientColorSlot = (recentRideLogoIDs.count - 1) % 3
-                                                            }
-                                                        } else {
-                                                            recentRideLogoIDs[nextGradientColorSlot] = logo.id
-                                                            nextGradientColorSlot = (nextGradientColorSlot + 1) % 3
-                                                        }
-                                                    }
-                                                }
-                                            } label: {
-                                                RideLogoCard(logo: logo, height: fixedHeight, width: fixedWidth, cornerRadius: cardCornerRadius)
-                                                    .overlay(
-                                                        RoundedRectangle(cornerRadius: cardCornerRadius)
-                                                            .stroke(selectedCardID == logo.id ? Color.accentColor : Color.clear, lineWidth: 3)
-                                                    )
-                                                    .shadow(color: selectedCardID == logo.id ? Color.accentColor.opacity(0.6) : Color.black.opacity(0.06), radius: selectedCardID == logo.id ? 8 : 3, y: selectedCardID == logo.id ? 4 : 2)
-                                            }
-                                            .buttonStyle(PlainButtonStyle())
-                                            .draggable(logo.id.uuidString) {
-                                                RideLogoCard(logo: logo, height: fixedHeight, width: fixedWidth, cornerRadius: cardCornerRadius)
-                                            }
-                                        }
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .center)
-                                    .frame(height: fixedHeight + (row2HasLabel ? cardLabelHeightScaled : 0))
-                                    .padding(.horizontal, 24 * paddingScale) // Changed to paddingScale
-                                }
-                            }
-
-                            Spacer() // Push ride logos up within this area
-                        }
-                        .frame(height: innerGeo.size.height)
-                    }
-                    // No additional Spacer after ride logos - layout controlled by flexible spacers
-
-                }
-                .scaleEffect(scale, anchor: .top)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .onAppear {
-                    // Fix card sizes on first appearance of this layout
-                    if fixedCardHeight == nil {
-                        fixedCardHeight = cardHeight
-                        fixedCardWidth = cardWidth
-                    }
-                }
-            }
+            mainGameLayout()
         }
         .overlay(alignment: .bottom) {
             ZStack {
@@ -546,9 +340,56 @@ struct GamePlayView: View {
                         .shadow(radius: 2, y: 1)
                 }
                 .frame(maxWidth: .infinity, alignment: .center)
-                .confirmationDialog("Submit your assignments?", isPresented: $showSubmitConfirm, titleVisibility: .visible) {
+                .confirmationDialog(
+                    (gameManager.scentBoxes.allSatisfy { cardAssignments[$0.id] != nil })
+                    ? "Are you happy with your guesses?"
+                    : "Some boxes are empty. Are you sure you want to submit?",
+                    isPresented: $showSubmitConfirm,
+                    titleVisibility: .visible
+                ) {
                     Button("Submit", role: .destructive) {
-                        // Submission logic (stub)
+                        // Evaluate guesses
+                        var correctIDs: [UUID] = []
+                        var incorrectIDs: [UUID] = []
+                        var boxResults: [(ScentBox, RideLogo?, Bool)] = []
+                        for box in gameManager.scentBoxes {
+                            let assignedID = cardAssignments[box.id]
+                            let assignedLogo = assignedID.flatMap { id in
+                                shuffledRideLogos.first(where: { $0.id == id })
+                            }
+                            let isCorrect = assignedID == box.correctRideID && assignedID != nil
+                            if isCorrect {
+                                correctIDs.append(box.id)
+                            } else {
+                                incorrectIDs.append(box.id)
+                            }
+                            boxResults.append((box, assignedLogo, isCorrect))
+                        }
+                        let score = correctIDs.count
+                        let total = gameManager.scentBoxes.count
+                        let timeTaken: TimeInterval? = gameManager.timerEnabled ? (startTime != nil ? Date().timeIntervalSince(startTime!) : nil) : nil
+
+                        let submissionResult = SubmissionResult(
+                            score: score,
+                            total: total,
+                            correct: correctIDs,
+                            incorrect: incorrectIDs,
+                            timeTaken: timeTaken,
+                            boxResults: boxResults
+                        )
+                        resultSummary = submissionResult
+                        
+                        // Update statistics
+                        statisticsManager.recordResult(
+                            playerFirstName: gameManager.firstName,
+                            playerLastName: gameManager.lastName,
+                            score: score,
+                            total: total,
+                            timeTaken: timeTaken,
+                            boxResults: boxResults
+                        )
+                        
+                        showResult = true
                     }
                     Button("Cancel", role: .cancel) {}
                 }
@@ -624,9 +465,9 @@ struct GamePlayView: View {
                 recentRideLogoIDs = Array(shuffledRideLogos.prefix(3).map { $0.id })
                 nextGradientColorSlot = 0
             }
-            timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 12.0, repeats: true) { _ in
+            timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 12.0, repeats: true) { (_: Timer) in
                 DispatchQueue.main.async {
-                    let rotationPeriod = gameManager.timerEnabled ? Double(gameManager.timerDuration) : 60.0
+                    let rotationPeriod: Double = gameManager.timerEnabled ? Double(gameManager.timerDuration) : 60.0
                     angle += (2 * .pi) / (rotationPeriod * 12) // rotationPeriod seconds for full turn at 12 FPS
                     if angle > 2 * .pi {
                         angle -= 2 * .pi
@@ -636,11 +477,219 @@ struct GamePlayView: View {
             // Update canUndo/canReset initial states on appear
             canUndo = !moveHistory.isEmpty
             canReset = !cardAssignments.isEmpty
+            
+            // Set the start time on appear
+            startTime = Date()
         }
         .onDisappear {
             timer?.invalidate()
             timer = nil
         }
+        .sheet(isPresented: $showResult) {
+            if let result = resultSummary {
+                GameResultSummaryView(
+                    score: result.score,
+                    total: result.total,
+                    correctBoxes: result.correct,
+                    incorrectBoxes: result.incorrect,
+                    timeTaken: result.timeTaken,
+                    boxResults: result.boxResults
+                )
+            }
+        }
+    }
+    
+    // MARK: - View Section Builders
+    private func topBarView() -> some View {
+        HStack {
+            Spacer()
+            if gameManager.timerEnabled {
+                HStack(spacing: 6) {
+                    Image(systemName: "timer").font(.system(size: 19)).foregroundColor(.accentColor)
+                    Text(timerString).font(.headline.monospacedDigit()).foregroundColor(.accentColor)
+                }
+                .padding(.trailing, 4)
+            }
+        }
+        .frame(height: 40)
+        .padding(.top, 6)
+        .padding(.horizontal)
+    }
+    @available(*, deprecated, message: "Use ScentBoxesRowView instead")
+    private func scentBoxesRowView(fixedHeight: CGFloat, fixedWidth: CGFloat, cardCornerRadius: CGFloat, scentCardLabelHeightScaled: CGFloat) -> some View {
+        // Deprecated: forwarding to new ScentBoxesRowView causes type-check complexity
+        EmptyView()
+    }
+    
+    private func mainGameLayout() -> some View {
+        GeometryReader { (geo: GeometryProxy) in
+            VStack(spacing: 0) {
+                topBarView()
+                
+                ScentBoxesRowView(
+                    fixedHeight: layout.fixedHeight,
+                    fixedWidth: layout.fixedWidth,
+                    cardCornerRadius: layout.cardCornerRadius,
+                    scentCardLabelHeightScaled: layout.scentCardLabelHeightScaled,
+                    selectedBoxID: $selectedBoxID,
+                    selectedCardID: $selectedCardID,
+                    cardAssignments: $cardAssignments,
+                    moveHistory: $moveHistory,
+                    canUndo: $canUndo,
+                    canReset: $canReset
+                )
+                rideLogoDeckSection()
+            }
+            .scaleEffect(scaleFactor(availableHeight: geo.size.height), anchor: .top)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .onAppear {
+                if fixedCardHeight == nil {
+                    fixedCardHeight = layout.cardHeight
+                    fixedCardWidth = layout.cardWidth
+                }
+            }
+        }
+    }
+    
+    private func rideLogoDeckSection() -> some View {
+        GeometryReader { (innerGeo: GeometryProxy) in
+            VStack {
+                Spacer()
+                RideLogoDeckView(
+                    shuffledRideLogos: shuffledRideLogos,
+                    assignedCardIDs: Set(cardAssignments.values),
+                    cardsPerRow: cardsPerRow,
+                    fixedHeight: layout.fixedHeight,
+                    fixedWidth: layout.fixedWidth,
+                    cardCornerRadius: layout.cardCornerRadius,
+                    row1HasLabel: layout.row1HasLabel,
+                    row2HasLabel: layout.row2HasLabel,
+                    cardLabelHeightScaled: layout.cardLabelHeightScaled,
+                    rideLogoButton: { logo, height, width, radius in
+                        rideLogoButton(logo: logo, fixedHeight: height, fixedWidth: width, cardCornerRadius: radius)
+                    }
+                )
+                Spacer()
+            }
+            .frame(height: innerGeo.size.height)
+        }
+    }
+    
+    private func scaleFactor(availableHeight: CGFloat) -> CGFloat {
+        let topBarHeight: CGFloat = 40
+        let scentLabelBlock: CGFloat = 210 + 26
+        let rowSpacing = layout.rowSpacing
+        let rideRows = layout.rideRows
+        let row1HasLabel = layout.row1HasLabel
+        let row2HasLabel = layout.row2HasLabel
+        let cardLabelHeightScaled = layout.cardLabelHeightScaled
+
+        let rideRowsCGFloat = CGFloat(rideRows)
+        let rideDeckHeight = rideRowsCGFloat * 180
+        let rideDeckSpacing = (rideRowsCGFloat - 1) * rowSpacing
+
+        let row1LabelHeight: CGFloat = row1HasLabel ? cardLabelHeightScaled : 0
+        let row2LabelHeight: CGFloat = row2HasLabel ? cardLabelHeightScaled : 0
+        let rideLabelHeights: CGFloat = row1LabelHeight + row2LabelHeight
+
+        let extraSpacingForLabels: CGFloat = (row1HasLabel || row2HasLabel) ? rowSpacing : 0
+
+        let neededHeight = topBarHeight
+            + scentLabelBlock
+            + rowSpacing
+            + rideDeckHeight
+            + rideDeckSpacing
+            + rideLabelHeights
+            + extraSpacingForLabels
+            + 16
+
+        let scale = availableHeight / neededHeight
+        return min(1, scale)
+    }
+    
+    private func rideLogoButton(logo: RideLogo, fixedHeight: CGFloat, fixedWidth: CGFloat, cardCornerRadius: CGFloat) -> AnyView {
+        AnyView(
+            Button {
+                withAnimation(.easeInOut(duration: 0.3)) {
+                    if let selectedBox = selectedBoxID {
+                        moveHistory.append(MoveRecord(previousAssignments: cardAssignments, description: "Assign card to box"))
+                        cardAssignments[selectedBox] = logo.id
+                        selectedCardID = nil
+                        selectedBoxID = nil
+                        canUndo = true
+                        canReset = !cardAssignments.isEmpty
+                    } else {
+                        if selectedCardID == logo.id {
+                            selectedCardID = nil
+                        } else {
+                            selectedCardID = logo.id
+                        }
+                    }
+                }
+                withAnimation(.easeInOut(duration: 0.3)) {
+                    if let existingIndex = recentRideLogoIDs.firstIndex(of: logo.id) {
+                        recentRideLogoIDs[existingIndex] = logo.id
+                    } else {
+                        if recentRideLogoIDs.count < 3 {
+                            recentRideLogoIDs.append(logo.id)
+                            if recentRideLogoIDs.count == 3 {
+                                nextGradientColorSlot = (recentRideLogoIDs.count - 1) % 3
+                            }
+                        } else {
+                            recentRideLogoIDs[nextGradientColorSlot] = logo.id
+                            nextGradientColorSlot = (nextGradientColorSlot + 1) % 3
+                        }
+                    }
+                }
+            } label: {
+                RideLogoCard(logo: logo, height: fixedHeight, width: fixedWidth, cornerRadius: cardCornerRadius)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: cardCornerRadius)
+                            .stroke(selectedCardID == logo.id ? Color.accentColor : Color.clear, lineWidth: 3)
+                    )
+                    .shadow(color: selectedCardID == logo.id ? Color.accentColor.opacity(0.6) : Color.black.opacity(0.06), radius: selectedCardID == logo.id ? 8 : 3, y: selectedCardID == logo.id ? 4 : 2)
+            }
+            .buttonStyle(PlainButtonStyle())
+            .draggable(logo.id.uuidString) {
+                RideLogoCard(logo: logo, height: fixedHeight, width: fixedWidth, cornerRadius: cardCornerRadius)
+            }
+        )
+    }
+
+    private var backgroundGradientColors: [Color] {
+        // Get up to 3 recent RideLogos
+        let logoIDs: [UUID] = recentRideLogoIDs
+        var logos: [RideLogo] = []
+        for id in logoIDs {
+            if let logo = shuffledRideLogos.first(where: { $0.id == id }) {
+                logos.append(logo)
+            }
+        }
+        var mappedColors: [Color] = []
+        for logo in logos.prefix(3) {
+            mappedColors.append(logo.backgroundColor.swiftUIColor)
+        }
+        var colors: [Color] = mappedColors
+        if colors.count == 0 {
+            let fallback1: Color = .accentColor
+            let fallback2: Color = Color(.systemBackground)
+            let fallbackColors: [Color] = [fallback1, fallback2]
+            return fallbackColors
+        }
+        if colors.count == 1 {
+            let base: Color = colors[0]
+            let faded1: Color = base.opacity(0.6)
+            let faded2: Color = base.opacity(0.3)
+            colors.append(faded1)
+            colors.append(faded2)
+        }
+        if colors.count == 2 {
+            let base: Color = colors[1]
+            let faded: Color = base.opacity(0.6)
+            colors.append(faded)
+        }
+        let capped: [Color] = Array(colors.prefix(3))
+        return capped
     }
 
     private var timerString: String {
@@ -726,9 +775,71 @@ private struct RideLogoCard: View {
         RideLogo(id: UUID(), imageName: "altonmanor-logo", name: "The Curse at Alton Manor", showName: false, backgroundColor: CodableColor(UIColor.purple)),
         RideLogo(id: UUID(), imageName: "wickerman-logo", name: "Wicker Man", showName: true, backgroundColor: CodableColor(UIColor.red)),
         RideLogo(id: UUID(), imageName: "gangsta-logo", name: "Gangsta Granny", showName: true, backgroundColor: CodableColor(UIColor.systemGreen)),
-
         RideLogo(id: UUID(), imageName: "hex-logo", name: "Hex", showName: false, backgroundColor: CodableColor(UIColor.systemTeal))
     ]
-    return GamePlayView().environmentObject(manager)
+    return GamePlayView()
+        .environmentObject(manager)
+        .environmentObject(StatisticsManager())
+}
+
+// MARK: - StatisticsManager
+
+class StatisticsManager: ObservableObject {
+    struct PlayerResult {
+        let firstName: String
+        let lastName: String
+        let score: Int
+        let total: Int
+        let timeTaken: TimeInterval?
+        let boxResults: [(ScentBox, RideLogo?, Bool)]
+    }
+
+    @Published var totalGames: Int = 0
+    @Published var playerResults: [PlayerResult] = []
+    @Published var scentGuessCounts: [UUID: Int] = [:]
+    @Published var scentWrongCounts: [UUID: Int] = [:]
+    @Published var scentAccuracy: [UUID: (correct: Int, total: Int)] = [:]
+
+    var summary: StatisticsSummary {
+        StatisticsSummary(
+            totalGames: totalGames,
+            mostGuessed: topScents(from: scentGuessCounts),
+            mostIncorrect: topScents(from: scentWrongCounts),
+            scentAccuracy: scentAccuracy,
+            playerResults: playerResults
+        )
+    }
+    struct StatisticsSummary {
+        let totalGames: Int
+        let mostGuessed: [UUID]
+        let mostIncorrect: [UUID]
+        let scentAccuracy: [UUID: (correct: Int, total: Int)]
+        let playerResults: [PlayerResult]
+    }
+    private func topScents(from dict: [UUID: Int]) -> [UUID] {
+        let sorted = dict.sorted { $0.value > $1.value }
+        let topValue = sorted.first?.value ?? 0
+        return sorted.filter { $0.value == topValue }.map { $0.key }
+    }
+    // Main record function
+    func recordResult(playerFirstName: String, playerLastName: String, score: Int, total: Int, timeTaken: TimeInterval?, boxResults: [(ScentBox, RideLogo?, Bool)]) {
+        totalGames += 1
+        playerResults.append(PlayerResult(firstName: playerFirstName, lastName: playerLastName, score: score, total: total, timeTaken: timeTaken, boxResults: boxResults))
+        for (_, guess, correct) in boxResults {
+            let guessID = guess?.id ?? UUID()
+            scentGuessCounts[guessID] = (scentGuessCounts[guessID] ?? 0) + 1
+            if !correct {
+                if let guessID = guess?.id {
+                    scentWrongCounts[guessID] = (scentWrongCounts[guessID] ?? 0) + 1
+                }
+            }
+            if let guessID = guess?.id {
+                var accuracy = scentAccuracy[guessID] ?? (0, 0)
+                if correct { accuracy.0 += 1 }
+                accuracy.1 += 1
+                scentAccuracy[guessID] = accuracy
+            }
+        }
+    }
 }
 

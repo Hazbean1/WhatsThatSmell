@@ -204,45 +204,66 @@ class GameManager: ObservableObject {
         try? FileManager.default.removeItem(at: url)
     }
     
-    // MARK: - Save / Load Game Setup with custom image data persistence
+    // MARK: - Helpers for save/load refactoring
     
-    func saveGameSetup() {
-        // Prepare ride logos for encoding by offloading customImageData to disk
+    private func preparedLogosForSaving(_ rideLogos: [RideLogo]) -> [RideLogo] {
         var logosToSave: [RideLogo] = []
-        
         for logo in rideLogos {
             var mutableLogo = logo
             if let customData = logo.customImageData {
-                // Save custom image data to disk
                 saveCustomImage(customData, for: logo.id)
-                // Mark that an image is stored
                 mutableLogo.customImageStored = true
-                // Remove customImageData before encoding to avoid redundancy
                 mutableLogo.customImageData = nil
             } else {
-                // No custom image data in memory
                 if logo.customImageStored == true {
-                    // Image was stored previously, but no data now: keep the flag as true
                     mutableLogo.customImageStored = true
                 } else {
-                    // No image stored
                     mutableLogo.customImageStored = false
-                    // Also ensure no lingering file on disk
                     deleteCustomImage(for: logo.id)
                 }
             }
             logosToSave.append(mutableLogo)
         }
-        
-        let setup = GameSetup(scentBoxes: scentBoxes, rideLogos: logosToSave, winners: winners, timerEnabled: timerEnabled, timerDuration: timerDuration, gameMode: gameMode)
+        return logosToSave
+    }
+    
+    private func encodeGameSetup(_ setup: GameSetup) -> Data? {
         do {
             let data = try JSONEncoder().encode(setup)
+            return data
+        } catch {
+            print("Failed to encode game setup: \(error)")
+            return nil
+        }
+    }
+    
+    private func loadedRideLogos(from setup: GameSetup) -> [RideLogo] {
+        var loadedRideLogos: [RideLogo] = []
+        for var logo in setup.rideLogos {
+            if logo.customImageStored == true {
+                if let imageData = loadCustomImage(for: logo.id) {
+                    logo.customImageData = imageData
+                } else {
+                    logo.customImageStored = false
+                }
+            } else {
+                logo.customImageData = nil
+            }
+            loadedRideLogos.append(logo)
+        }
+        return loadedRideLogos
+    }
+    
+    // MARK: - Save / Load Game Setup with custom image data persistence
+    
+    func saveGameSetup() {
+        let logosToSave = preparedLogosForSaving(rideLogos)
+        let setup = GameSetup(scentBoxes: scentBoxes, rideLogos: logosToSave, winners: winners, timerEnabled: timerEnabled, timerDuration: timerDuration, gameMode: gameMode)
+        if let data = encodeGameSetup(setup) {
             UserDefaults.standard.set(data, forKey: "gameSetup")
             DispatchQueue.main.async {
                 self.lastSaveDate = Date()
             }
-        } catch {
-            print("Failed to save game setup: \(error)")
         }
     }
     
@@ -253,32 +274,13 @@ class GameManager: ObservableObject {
         do {
             let setup = try JSONDecoder().decode(GameSetup.self, from: data)
             scentBoxes = setup.scentBoxes
-            var loadedRideLogos: [RideLogo] = []
-            for var logo in setup.rideLogos {
-                // If the logo has customImageStored flag true, try to load image data from disk
-                if logo.customImageStored == true {
-                    if let imageData = loadCustomImage(for: logo.id) {
-                        logo.customImageData = imageData
-                    } else {
-                        // Image data missing on disk, clear flag to avoid confusion
-                        logo.customImageStored = false
-                    }
-                } else {
-                    logo.customImageData = nil
-                }
-                loadedRideLogos.append(logo)
-            }
-            rideLogos = loadedRideLogos
+            rideLogos = loadedRideLogos(from: setup)
             winners = setup.winners
             
-            // Load timerEnabled and timerDuration from GameSetup
             timerEnabled = setup.timerEnabled
             timerDuration = setup.timerDuration
             
-            // Load gameMode from GameSetup, default to "Stage" if missing
             gameMode = setup.gameMode
-            
-            // lastSaveDate is not part of GameSetup anymore, so do not set here
         } catch {
             print("Failed to load game setup: \(error)")
         }
