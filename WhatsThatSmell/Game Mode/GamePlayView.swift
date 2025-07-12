@@ -299,6 +299,23 @@ struct GamePlayView: View {
                                                         }
                                                     }
                                                 }
+                                                // Update recentRideLogoIDs and nextGradientColorSlot to affect radial gradient colors
+                                                // Only applies to ride cards in hand (unassigned) and uses shuffledRideLogos for lookup
+                                                withAnimation(.easeInOut(duration: 0.3)) {
+                                                    if let existingIndex = recentRideLogoIDs.firstIndex(of: logo.id) {
+                                                        recentRideLogoIDs[existingIndex] = logo.id
+                                                    } else {
+                                                        if recentRideLogoIDs.count < 3 {
+                                                            recentRideLogoIDs.append(logo.id)
+                                                            if recentRideLogoIDs.count == 3 {
+                                                                nextGradientColorSlot = (recentRideLogoIDs.count - 1) % 3
+                                                            }
+                                                        } else {
+                                                            recentRideLogoIDs[nextGradientColorSlot] = logo.id
+                                                            nextGradientColorSlot = (nextGradientColorSlot + 1) % 3
+                                                        }
+                                                    }
+                                                }
                                             } label: {
                                                 RideLogoCard(logo: logo, height: fixedHeight, width: fixedWidth, cornerRadius: cardCornerRadius)
                                                     .overlay(
@@ -336,6 +353,23 @@ struct GamePlayView: View {
                                                                 selectedCardID = nil
                                                             } else {
                                                                 selectedCardID = logo.id
+                                                            }
+                                                        }
+                                                    }
+                                                    // Update recentRideLogoIDs and nextGradientColorSlot to affect radial gradient colors
+                                                    // Only applies to ride cards in hand (unassigned) and uses shuffledRideLogos for lookup
+                                                    withAnimation(.easeInOut(duration: 0.3)) {
+                                                        if let existingIndex = recentRideLogoIDs.firstIndex(of: logo.id) {
+                                                            recentRideLogoIDs[existingIndex] = logo.id
+                                                        } else {
+                                                            if recentRideLogoIDs.count < 3 {
+                                                                recentRideLogoIDs.append(logo.id)
+                                                                if recentRideLogoIDs.count == 3 {
+                                                                    nextGradientColorSlot = (recentRideLogoIDs.count - 1) % 3
+                                                                }
+                                                            } else {
+                                                                recentRideLogoIDs[nextGradientColorSlot] = logo.id
+                                                                nextGradientColorSlot = (nextGradientColorSlot + 1) % 3
                                                             }
                                                         }
                                                     }
@@ -386,6 +420,23 @@ struct GamePlayView: View {
                                                         }
                                                     }
                                                 }
+                                                // Update recentRideLogoIDs and nextGradientColorSlot to affect radial gradient colors
+                                                // Only applies to ride cards in hand (unassigned) and uses shuffledRideLogos for lookup
+                                                withAnimation(.easeInOut(duration: 0.3)) {
+                                                    if let existingIndex = recentRideLogoIDs.firstIndex(of: logo.id) {
+                                                        recentRideLogoIDs[existingIndex] = logo.id
+                                                    } else {
+                                                        if recentRideLogoIDs.count < 3 {
+                                                            recentRideLogoIDs.append(logo.id)
+                                                            if recentRideLogoIDs.count == 3 {
+                                                                nextGradientColorSlot = (recentRideLogoIDs.count - 1) % 3
+                                                            }
+                                                        } else {
+                                                            recentRideLogoIDs[nextGradientColorSlot] = logo.id
+                                                            nextGradientColorSlot = (nextGradientColorSlot + 1) % 3
+                                                        }
+                                                    }
+                                                }
                                             } label: {
                                                 RideLogoCard(logo: logo, height: fixedHeight, width: fixedWidth, cornerRadius: cardCornerRadius)
                                                     .overlay(
@@ -422,6 +473,23 @@ struct GamePlayView: View {
                                                             selectedCardID = nil
                                                         } else {
                                                             selectedCardID = logo.id
+                                                        }
+                                                    }
+                                                }
+                                                // Update recentRideLogoIDs and nextGradientColorSlot to affect radial gradient colors
+                                                // Only applies to ride cards in hand (unassigned) and uses shuffledRideLogos for lookup
+                                                withAnimation(.easeInOut(duration: 0.3)) {
+                                                    if let existingIndex = recentRideLogoIDs.firstIndex(of: logo.id) {
+                                                        recentRideLogoIDs[existingIndex] = logo.id
+                                                    } else {
+                                                        if recentRideLogoIDs.count < 3 {
+                                                            recentRideLogoIDs.append(logo.id)
+                                                            if recentRideLogoIDs.count == 3 {
+                                                                nextGradientColorSlot = (recentRideLogoIDs.count - 1) % 3
+                                                            }
+                                                        } else {
+                                                            recentRideLogoIDs[nextGradientColorSlot] = logo.id
+                                                            nextGradientColorSlot = (nextGradientColorSlot + 1) % 3
                                                         }
                                                     }
                                                 }
@@ -658,14 +726,9 @@ private struct RideLogoCard: View {
         RideLogo(id: UUID(), imageName: "altonmanor-logo", name: "The Curse at Alton Manor", showName: false, backgroundColor: CodableColor(UIColor.purple)),
         RideLogo(id: UUID(), imageName: "wickerman-logo", name: "Wicker Man", showName: true, backgroundColor: CodableColor(UIColor.red)),
         RideLogo(id: UUID(), imageName: "gangsta-logo", name: "Gangsta Granny", showName: true, backgroundColor: CodableColor(UIColor.systemGreen)),
-        RideLogo(id: UUID(), imageName: "splash-logo", name: "Splash Landings", showName: true, backgroundColor: CodableColor(UIColor.systemYellow)),
-        RideLogo(id: UUID(), imageName: "splash-logo", name: "Splash Landings", showName: true, backgroundColor: CodableColor(UIColor.systemYellow)),
-        RideLogo(id: UUID(), imageName: "altonmanor-logo", name: "The Curse at Alton Manor", showName: false, backgroundColor: CodableColor(UIColor.purple)),
-        RideLogo(id: UUID(), imageName: "wickerman-logo", name: "Wicker Man", showName: true, backgroundColor: CodableColor(UIColor.red)),
-        RideLogo(id: UUID(), imageName: "gangsta-logo", name: "Gangsta Granny", showName: true, backgroundColor: CodableColor(UIColor.systemGreen)),
-        RideLogo(id: UUID(), imageName: "splash-logo", name: "Splash Landings", showName: true, backgroundColor: CodableColor(UIColor.systemYellow)),
-        RideLogo(id: UUID(), imageName: "splash-logo", name: "Splash Landings", showName: true, backgroundColor: CodableColor(UIColor.systemYellow)),
+
         RideLogo(id: UUID(), imageName: "hex-logo", name: "Hex", showName: false, backgroundColor: CodableColor(UIColor.systemTeal))
     ]
     return GamePlayView().environmentObject(manager)
 }
+
