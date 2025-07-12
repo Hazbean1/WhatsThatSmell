@@ -15,6 +15,7 @@ struct InstructionsView: View {
 
     var body: some View {
         ZStack {
+            // Background glass effect always visible
             Color.clear.background(.thinMaterial).ignoresSafeArea()
             VStack(spacing: 0) {
                 HStack {
@@ -28,7 +29,9 @@ struct InstructionsView: View {
                 }
                 .padding(.top, 8)
                 Spacer(minLength: 10)
-                if !showInstructions {
+
+                // Name entry form visible only when not showing instructions, countdown, or gameplay
+                if !showInstructions && !showCountdown && !showGamePlay {
                     VStack(spacing: 18) {
                         Text("Enter Your Name").font(.title2.bold())
                         TextField("First Name", text: $firstName)
@@ -49,7 +52,10 @@ struct InstructionsView: View {
                             .padding(.top, 8)
                     }
                     .padding(.vertical, 24)
-                } else {
+                }
+
+                // Instructions card visible only when showing instructions and not showing countdown or gameplay
+                if showInstructions && !showCountdown && !showGamePlay {
                     // Wrap instructions content in a glassy background container
                     ZStack {
                         // Background glass effect with corner radius
@@ -202,3 +208,4 @@ struct InstructionsView: View {
         }
     }
 }
+
