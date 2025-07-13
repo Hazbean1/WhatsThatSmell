@@ -118,6 +118,7 @@ enum Branding: String, CaseIterable, Codable, Equatable {
 enum CurrentView: String, Codable {
     case home
     case admin
+    case gamePlay
 }
 
 class GameManager: ObservableObject {
@@ -286,4 +287,3 @@ class GameManager: ObservableObject {
         }
     }
 }
-

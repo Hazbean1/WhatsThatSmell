@@ -189,11 +189,20 @@ struct InstructionsView: View {
         .fullScreenCover(isPresented: $showCountdown) {
             CountdownView(onCountdownComplete: {
                 showCountdown = false
+                gameManager.currentView = .gamePlay
                 showGamePlay = true
             })
         }
-        .fullScreenCover(isPresented: $showGamePlay) {
+        .fullScreenCover(isPresented: Binding(
+            get: { showGamePlay && gameManager.currentView != .home },
+            set: { showGamePlay = $0 }
+        )) {
             GamePlayView()
+        }
+        .onChange(of: gameManager.currentView) { newValue in
+            if newValue == .home {
+                dismiss()
+            }
         }
     }
 
@@ -208,4 +217,3 @@ struct InstructionsView: View {
         }
     }
 }
-

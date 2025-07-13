@@ -218,6 +218,9 @@ struct GamePlayView: View {
     @State private var resultSummary: SubmissionResult? = nil
     @State private var startTime: Date? = nil
     
+    // New state for Party mode full screen presentation
+    @State private var showPartyFullScreen: Bool = false
+    
     private let cardsPerRow = 7
 
     struct SubmissionResult {
@@ -379,17 +382,21 @@ struct GamePlayView: View {
                         )
                         resultSummary = submissionResult
                         
-                        // Update statistics
-                        statisticsManager.recordResult(
-                            playerFirstName: gameManager.firstName,
-                            playerLastName: gameManager.lastName,
-                            score: score,
-                            total: total,
-                            timeTaken: timeTaken,
-                            boxResults: boxResults
-                        )
-                        
-                        showResult = true
+                        if gameManager.gameMode == "Party" {
+                            // Show party full screen view and record stats there
+                            showPartyFullScreen = true
+                        } else {
+                            // Update statistics
+                            statisticsManager.recordResult(
+                                playerFirstName: gameManager.firstName,
+                                playerLastName: gameManager.lastName,
+                                score: score,
+                                total: total,
+                                timeTaken: timeTaken,
+                                boxResults: boxResults
+                            )
+                            showResult = true
+                        }
                     }
                     Button("Cancel", role: .cancel) {}
                 }
@@ -494,6 +501,33 @@ struct GamePlayView: View {
                     incorrectBoxes: result.incorrect,
                     timeTaken: result.timeTaken,
                     boxResults: result.boxResults
+                )
+            }
+        }
+        .fullScreenCover(isPresented: $showPartyFullScreen) {
+            if let result = resultSummary {
+                PartyResultsFullScreenView(
+                    score: result.score,
+                    total: result.total,
+                    timeTaken: result.timeTaken,
+                    boxResults: result.boxResults,
+                    onFinish: {
+                        showPartyFullScreen = false
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
+                            gameManager.currentView = .home
+                        }
+                    },
+                    recordStats: {
+                        statisticsManager.recordResult(
+                            playerFirstName: gameManager.firstName,
+                            playerLastName: gameManager.lastName,
+                            score: result.score,
+                            total: result.total,
+                            timeTaken: result.timeTaken,
+                            boxResults: result.boxResults
+                        )
+                        // Optionally insert code to record to a remote database here
+                    }
                 )
             }
         }
