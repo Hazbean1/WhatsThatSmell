@@ -382,11 +382,11 @@ struct GamePlayView: View {
                         )
                         resultSummary = submissionResult
                         
-                        if gameManager.gameMode == "Party" {
-                            // Show party full screen view and record stats there
+                        // Set showPartyFullScreen for both Party and Stage modes
+                        if gameManager.gameMode == "Party" || gameManager.gameMode == "Stage" {
                             showPartyFullScreen = true
                         } else {
-                            // Update statistics
+                            // Update statistics for other game modes
                             statisticsManager.recordResult(
                                 playerFirstName: gameManager.firstName,
                                 playerLastName: gameManager.lastName,
@@ -492,6 +492,8 @@ struct GamePlayView: View {
             timer?.invalidate()
             timer = nil
         }
+        // Remove the sheet for GameResultSummaryView as per instructions
+        /*
         .sheet(isPresented: $showResult) {
             if let result = resultSummary {
                 GameResultSummaryView(
@@ -504,6 +506,7 @@ struct GamePlayView: View {
                 )
             }
         }
+        */
         .fullScreenCover(isPresented: $showPartyFullScreen) {
             if let result = resultSummary {
                 PartyResultsFullScreenView(
@@ -527,7 +530,8 @@ struct GamePlayView: View {
                             boxResults: result.boxResults
                         )
                         // Optionally insert code to record to a remote database here
-                    }
+                    },
+                    mode: gameManager.gameMode
                 )
             }
         }

@@ -7,6 +7,7 @@ struct PartyResultsFullScreenView: View {
     let boxResults: [(ScentBox, RideLogo?, Bool)]
     let onFinish: () -> Void
     let recordStats: () -> Void
+    let mode: String
     
     @EnvironmentObject var statisticsManager: StatisticsManager
     @EnvironmentObject var gameManager: GameManager
@@ -19,20 +20,27 @@ struct PartyResultsFullScreenView: View {
             Color(.systemBackground)
                 .ignoresSafeArea()
             VStack(spacing: 24) {
-                Text("Party Mode Results")
-                    .font(.largeTitle.bold())
-                    .padding(.top)
-                Text("You scored \(score) out of \(total)")
-                    .font(.title2)
-                    .padding(.bottom, 8)
-                if let timeTaken {
-                    Text(String(format: "Time: %.1f seconds", timeTaken))
-                        .font(.headline)
+                if mode == "Party" {
+                    Text("Party Mode Results")
+                        .font(.largeTitle.bold())
+                        .padding(.top)
+                    Text("You scored \(score) out of \(total)")
+                        .font(.title2)
+                        .padding(.bottom, 8)
+                    if let timeTaken {
+                        Text(String(format: "Time: %.1f seconds", timeTaken))
+                            .font(.headline)
+                    }
+                    resultIcon
+                        .padding(.vertical, 12)
+                    resultsSummary
+                    Spacer()
+                } else {
+                    Spacer()
+                    Text("Thanks for playing \(gameManager.firstName)")
+                        .font(.largeTitle.bold())
+                    Spacer()
                 }
-                resultIcon
-                    .padding(.vertical, 12)
-                resultsSummary
-                Spacer()
                 Button(action: {
                     statisticsManager.recordResult(
                         playerFirstName: gameManager.firstName,
@@ -59,12 +67,17 @@ struct PartyResultsFullScreenView: View {
             .padding()
             .onAppear {
                 // Decide which effect to show
-                if Double(score) / Double(total) >= 0.7 {
-                    showConfetti = true
-                    showStinkClouds = false
+                if mode == "Party" {
+                    if Double(score) / Double(total) >= 0.7 {
+                        showConfetti = true
+                        showStinkClouds = false
+                    } else {
+                        showConfetti = false
+                        showStinkClouds = true
+                    }
                 } else {
                     showConfetti = false
-                    showStinkClouds = true
+                    showStinkClouds = false
                 }
                 // Immediately record stats
                 recordStats()
@@ -150,7 +163,12 @@ struct StinkCloudsView: View {
 }
 
 #Preview {
-    PartyResultsFullScreenView(score: 2, total: 5, timeTaken: 55, boxResults: [], onFinish: {}, recordStats: {})
-        .environmentObject(StatisticsManager())
-        .environmentObject(GameManager())
+    Group {
+        PartyResultsFullScreenView(score: 2, total: 5, timeTaken: 55, boxResults: [], onFinish: {}, recordStats: {}, mode: "Party")
+            .environmentObject(StatisticsManager())
+            .environmentObject(GameManager())
+        PartyResultsFullScreenView(score: 2, total: 5, timeTaken: 55, boxResults: [], onFinish: {}, recordStats: {}, mode: "Stage")
+            .environmentObject(StatisticsManager())
+            .environmentObject(GameManager())
+    }
 }
