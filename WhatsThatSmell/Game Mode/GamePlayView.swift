@@ -147,8 +147,8 @@ private struct RideLogoDeckView: View {
         if unassignedLogos.count <= cardsPerRow {
             let cardCount: CGFloat = CGFloat(unassignedLogos.count)
             let neededSpacingWidth: CGFloat = max(cardCount - 1, 0) * spacing
-            let maxCardsInRow = max(cardCount, 1)
-            let cardWidth = min(fixedWidth, (availableWidth - neededSpacingWidth - horizontalPadding) / maxCardsInRow)
+            // Removed unused variable maxCardsInRow here
+            let cardWidth = min(fixedWidth, (availableWidth - neededSpacingWidth - horizontalPadding) / cardCount)
             let cardHeight = fixedHeight
             
             if (cardWidth * cardCount) + neededSpacingWidth + horizontalPadding > availableWidth {
@@ -333,7 +333,7 @@ struct GamePlayView: View {
             let rideLabelHeights: CGFloat = (row1HasLabel ? rideCardLabelHeight : 0) + (row2HasLabel ? rideCardLabelHeight : 0)
             let extraSpacingForLabels: CGFloat = (row1HasLabel || row2HasLabel) ? rowSpacing : 0
             let neededHeight = topBarHeight + scentLabelBlock + rowSpacing + rideDeckHeight + rideLabelHeights + extraSpacingForLabels + bottomSpacer
-            var scale = min(1, availableHeight / neededHeight)
+            let scale = min(1, availableHeight / neededHeight)
             
             // Adjust layout for small screens
             let smallScreen = availableWidth < 390 || availableHeight < 700
@@ -717,7 +717,7 @@ struct GamePlayView: View {
             + extraSpacingForLabels
             + 16
 
-        let scale = availableHeight / neededHeight
+        let scale: CGFloat = availableHeight / neededHeight
         return max(0.72, min(1, scale))
     }
     
