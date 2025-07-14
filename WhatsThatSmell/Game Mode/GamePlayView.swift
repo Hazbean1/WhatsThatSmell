@@ -178,7 +178,7 @@ private struct RideLogoDeckView: View {
             let row2Unassigned = unassignedLogos.suffix(unassignedLogos.count - splitIndexUnassigned)
             
             // Calculate horizontal card width and vertical card height to fit within availableWidth and availableHeight
-            let maxCardsInRow = CGFloat(cardsPerRow)
+            // Removed unused line: let maxCardsInRow = CGFloat(cardsPerRow)
             let maxRow1Cards = CGFloat(row1Unassigned.count)
             let maxRow2Cards = CGFloat(row2Unassigned.count)
             
@@ -452,23 +452,36 @@ struct GamePlayView: View {
                         )
                         resultSummary = submissionResult
                         
-                        // Player data is now always saved at submission time, regardless of mode.
-                        statisticsManager.recordResult(
-                            playerFirstName: gameManager.firstName,
-                            playerLastName: gameManager.lastName,
-                            score: score,
-                            total: total,
-                            timeTaken: timeTaken,
-                            boxResults: boxResults
-                        )
-                        
+                        // Updated player find and record game result logic:
+                        if let player = statisticsManager.players.first(where: { $0.firstName == gameManager.firstName && $0.lastName == gameManager.lastName }) {
+                            let correctLabels = boxResults.filter { $0.2 == true }.map { $0.0.label }
+                            let incorrectLabels = boxResults.filter { $0.2 == false }.map { $0.0.label }
+                            statisticsManager.recordGameResult(
+                                for: player.id,
+                                score: score,
+                                timeTaken: timeTaken,
+                                correct: correctLabels,
+                                incorrect: incorrectLabels
+                            )
+                        } else {
+                            statisticsManager.addPlayer(firstName: gameManager.firstName, lastName: gameManager.lastName)
+                            if let player = statisticsManager.players.first(where: { $0.firstName == gameManager.firstName && $0.lastName == gameManager.lastName }) {
+                                let correctLabels = boxResults.filter { $0.2 == true }.map { $0.0.label }
+                                let incorrectLabels = boxResults.filter { $0.2 == false }.map { $0.0.label }
+                                statisticsManager.recordGameResult(
+                                    for: player.id,
+                                    score: score,
+                                    timeTaken: timeTaken,
+                                    correct: correctLabels,
+                                    incorrect: incorrectLabels
+                                )
+                            }
+                        }
+
                         // Set showPartyFullScreen for both Party and Stage modes
                         if gameManager.gameMode == "Party" || gameManager.gameMode == "Stage" {
                             showPartyFullScreen = true
                         } else {
-                            // Previously recorded stats here, now removed to avoid duplicate recording
-                            // statisticsManager.recordResult(...) call removed per instructions
-
                             showResult = true
                         }
                     }
@@ -906,87 +919,6 @@ private struct RideLogoCard: View {
     return GamePlayView()
         .environmentObject(manager)
         .environmentObject(StatisticsManager())
-}
-
-// MARK: - StatisticsManager
-
-class StatisticsManager: ObservableObject {
-    struct PlayerResult {
-        let firstName: String
-        let lastName: String
-        let score: Int
-        let total: Int
-        let timeTaken: TimeInterval?
-        let boxResults: [(ScentBox, RideLogo?, Bool)]
-    }
-
-    struct Player: Identifiable, Equatable {
-        let id: UUID
-        let firstName: String
-        let lastName: String
-        var highScore: Int
-    }
-
-    @Published var totalGames: Int = 0
-    @Published var playerResults: [PlayerResult] = []
-    @Published var scentGuessCounts: [UUID: Int] = [:]
-    @Published var scentWrongCounts: [UUID: Int] = [:]
-    @Published var scentAccuracy: [UUID: (correct: Int, total: Int)] = [:]
-    
-    // Array used for unique player tracking for stats and player views
-    @Published var players: [Player] = []
-
-    var summary: StatisticsSummary {
-        StatisticsSummary(
-            totalGames: totalGames,
-            mostGuessed: topScents(from: scentGuessCounts),
-            mostIncorrect: topScents(from: scentWrongCounts),
-            scentAccuracy: scentAccuracy,
-            playerResults: playerResults
-        )
-    }
-    struct StatisticsSummary {
-        let totalGames: Int
-        let mostGuessed: [UUID]
-        let mostIncorrect: [UUID]
-        let scentAccuracy: [UUID: (correct: Int, total: Int)]
-        let playerResults: [PlayerResult]
-    }
-    private func topScents(from dict: [UUID: Int]) -> [UUID] {
-        let sorted = dict.sorted { $0.value > $1.value }
-        let topValue = sorted.first?.value ?? 0
-        return sorted.filter { $0.value == topValue }.map { $0.key }
-    }
-    // Main record function
-    func recordResult(playerFirstName: String, playerLastName: String, score: Int, total: Int, timeTaken: TimeInterval?, boxResults: [(ScentBox, RideLogo?, Bool)]) {
-        totalGames += 1
-        playerResults.append(PlayerResult(firstName: playerFirstName, lastName: playerLastName, score: score, total: total, timeTaken: timeTaken, boxResults: boxResults))
-        
-        // Check if this player exists in players list, add if not
-        if !players.contains(where: { $0.firstName == playerFirstName && $0.lastName == playerLastName }) {
-            let newPlayer = Player(id: UUID(), firstName: playerFirstName, lastName: playerLastName, highScore: score)
-            players.append(newPlayer)
-        } else {
-            // Optionally update high score if new score is higher (currently no update)
-            // Could implement logic here if desired
-        }
-        
-        for (_, guess, correct) in boxResults {
-            let guessID = guess?.id ?? UUID()
-            scentGuessCounts[guessID] = (scentGuessCounts[guessID] ?? 0) + 1
-            if !correct {
-                if let guessID = guess?.id {
-                    scentWrongCounts[guessID] = (scentWrongCounts[guessID] ?? 0) + 1
-                }
-            }
-            if let guessID = guess?.id {
-                var accuracy = scentAccuracy[guessID] ?? (0, 0)
-                if correct { accuracy.0 += 1 }
-                accuracy.1 += 1
-                scentAccuracy[guessID] = accuracy
-            }
-        }
-    }
 }
 
 #if os(iOS)

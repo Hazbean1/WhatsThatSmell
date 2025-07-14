@@ -1,8 +1,9 @@
 import SwiftUI
 
 struct WinnersView: View {
-    @Binding var players: [Player]
-    @Binding var winners: [Winner]
+    let players: [Player]
+    @State private var winners: [Player] = []
+    
     var body: some View {
         ScrollView(.vertical) {
             VStack {
@@ -21,16 +22,17 @@ struct WinnersView: View {
                         .font(.title2.bold())
                     ForEach(winners) { winner in
                         HStack {
-                            Text("\(winner.player.firstName) \(winner.player.lastName)")
+                            Text("\(winner.firstName) \(winner.lastName)")
                             Spacer()
-                            Text("\(winner.player.score)")
+                            Text("\(winner.score)")
                         }
                     }
                     Button("Pick Random Winner") {
                         let topScore = players.map { $0.score }.max() ?? 0
                         let topPlayers = players.filter { $0.score == topScore }
-                        if let winner = topPlayers.randomElement() {
-                            winners.append(Winner(id: UUID(), player: winner))
+                        let remainingPlayers = topPlayers.filter { !winners.contains($0) }
+                        if let winner = remainingPlayers.randomElement() {
+                            winners.append(winner)
                         }
                     }
                     .padding(.vertical)

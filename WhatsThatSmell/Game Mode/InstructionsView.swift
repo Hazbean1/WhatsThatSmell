@@ -199,7 +199,7 @@ struct InstructionsView: View {
         )) {
             GamePlayView()
         }
-        .onChange(of: gameManager.currentView) { newValue in
+        .onChange(of: gameManager.currentView) { _, newValue in
             if newValue == .home {
                 dismiss()
             }
@@ -217,3 +217,4 @@ struct InstructionsView: View {
         }
     }
 }
+

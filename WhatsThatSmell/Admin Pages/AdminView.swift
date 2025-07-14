@@ -31,8 +31,7 @@ struct AdminView: View {
     @EnvironmentObject var statisticsManager: StatisticsManager
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var selection: AdminSection = .gameSetup
-    @State private var players: [Player] = []
-    @State private var winners: [Winner] = []
+   
     @State private var adminPIN: String = "1234"
     @State private var showLogoPicker = false
     /// Closure to be called when exiting the admin screen.
@@ -99,12 +98,13 @@ struct AdminView: View {
                     switch selection {
                     case .gameSetup:
                         GameSetupView(scentBoxes: $gameManager.scentBoxes, rideLogos: $gameManager.rideLogos)
+                            .environmentObject(gameManager)
                     case .players:
                         PlayersView(statisticsManager: statisticsManager)
                     case .winners:
-                        WinnersView(players: $players, winners: $winners)
+                        WinnersView(players: statisticsManager.players)
                     case .statistics:
-                        StatisticsView(scentBoxes: $gameManager.scentBoxes, statisticsManager: statisticsManager)
+                        StatisticsView(statisticsManager: statisticsManager)
                     case .data:
                         DataView(gameManager: gameManager)
                     case .options:

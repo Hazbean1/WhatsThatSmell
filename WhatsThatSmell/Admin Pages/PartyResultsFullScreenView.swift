@@ -42,14 +42,20 @@ struct PartyResultsFullScreenView: View {
                     Spacer()
                 }
                 Button(action: {
-                    statisticsManager.recordResult(
-                        playerFirstName: gameManager.firstName,
-                        playerLastName: gameManager.lastName,
-                        score: score,
-                        total: total,
-                        timeTaken: timeTaken,
-                        boxResults: boxResults
-                    )
+                    // Fixes EnvironmentObject and method error:
+                    // Replace statisticsManager.recordResult with logic to find or add player and record game result
+                    let correctIDs = boxResults.filter { $0.2 == true }.map { $0.0.label }
+                    let incorrectIDs = boxResults.filter { $0.2 == false }.map { $0.0.label }
+                    
+                    if let player = statisticsManager.players.first(where: { $0.firstName == gameManager.firstName && $0.lastName == gameManager.lastName }) {
+                        statisticsManager.recordGameResult(for: player.id, score: score, timeTaken: timeTaken, correct: correctIDs, incorrect: incorrectIDs)
+                    } else {
+                        statisticsManager.addPlayer(firstName: gameManager.firstName, lastName: gameManager.lastName)
+                        if let player = statisticsManager.players.first(where: { $0.firstName == gameManager.firstName && $0.lastName == gameManager.lastName }) {
+                            statisticsManager.recordGameResult(for: player.id, score: score, timeTaken: timeTaken, correct: correctIDs, incorrect: incorrectIDs)
+                        }
+                    }
+                    
                     gameManager.currentView = .home
                     onFinish()
                 }) {

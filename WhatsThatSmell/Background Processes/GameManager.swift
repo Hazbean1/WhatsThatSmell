@@ -1,13 +1,7 @@
+// Uses the Player model from StatisticsManager.swift
 import Foundation
 import Combine
 import UIKit
-
-struct Player: Identifiable, @preconcurrency Codable, Equatable {
-    let id: UUID
-    var firstName: String
-    var lastName: String
-    var score: Int
-}
 
 struct RideLogo: Identifiable, @preconcurrency Codable, Equatable, Hashable {
     let id: UUID
@@ -38,15 +32,9 @@ struct ScentBox: Identifiable, @preconcurrency Codable, Equatable {
     var correctRideID: UUID?
 }
 
-struct Winner: Identifiable, @preconcurrency Codable, Equatable {
-    let id: UUID
-    let player: Player
-}
-
 struct GameSetup: @preconcurrency Codable {
     var scentBoxes: [ScentBox]
     var rideLogos: [RideLogo]
-    var winners: [Winner]
     var timerEnabled: Bool
     var timerDuration: Double
     var gameMode: String = "Stage"
@@ -54,16 +42,14 @@ struct GameSetup: @preconcurrency Codable {
     nonisolated enum CodingKeys: String, CodingKey {
         case scentBoxes
         case rideLogos
-        case winners
         case timerEnabled
         case timerDuration
         case gameMode
     }
     
-    init(scentBoxes: [ScentBox], rideLogos: [RideLogo], winners: [Winner], timerEnabled: Bool = true, timerDuration: Double = 60, gameMode: String = "Stage") {
+    init(scentBoxes: [ScentBox], rideLogos: [RideLogo], timerEnabled: Bool = true, timerDuration: Double = 60, gameMode: String = "Stage") {
         self.scentBoxes = scentBoxes
         self.rideLogos = rideLogos
-        self.winners = winners
         self.timerEnabled = timerEnabled
         self.timerDuration = timerDuration
         self.gameMode = gameMode
@@ -73,7 +59,6 @@ struct GameSetup: @preconcurrency Codable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         scentBoxes = try container.decode([ScentBox].self, forKey: .scentBoxes)
         rideLogos = try container.decode([RideLogo].self, forKey: .rideLogos)
-        winners = try container.decode([Winner].self, forKey: .winners)
         timerEnabled = (try? container.decode(Bool.self, forKey: .timerEnabled)) ?? true
         timerDuration = (try? container.decode(Double.self, forKey: .timerDuration)) ?? 60
         gameMode = (try? container.decode(String.self, forKey: .gameMode)) ?? "Stage"
@@ -83,7 +68,6 @@ struct GameSetup: @preconcurrency Codable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(scentBoxes, forKey: .scentBoxes)
         try container.encode(rideLogos, forKey: .rideLogos)
-        try container.encode(winners, forKey: .winners)
         try container.encode(timerEnabled, forKey: .timerEnabled)
         try container.encode(timerDuration, forKey: .timerDuration)
         try container.encode(gameMode, forKey: .gameMode)
@@ -127,7 +111,6 @@ class GameManager: ObservableObject {
     @Published var branding: Branding = .attractionSource
     @Published var scentBoxes: [ScentBox] = []
     @Published var rideLogos: [RideLogo] = []
-    @Published var winners: [Winner] = []
     @Published var firstName: String = ""
     @Published var lastName: String = ""
     @Published var lastSaveDate: Date?
@@ -169,13 +152,6 @@ class GameManager: ObservableObject {
         $rideLogos
             .dropFirst()
             .sink { [weak self] (newValue: [RideLogo]) in
-                self?.saveGameSetup()
-            }
-            .store(in: &cancellables)
-        
-        $winners
-            .dropFirst()
-            .sink { [weak self] (newValue: [Winner]) in
                 self?.saveGameSetup()
             }
             .store(in: &cancellables)
@@ -259,7 +235,7 @@ class GameManager: ObservableObject {
     
     func saveGameSetup() {
         let logosToSave = preparedLogosForSaving(rideLogos)
-        let setup = GameSetup(scentBoxes: scentBoxes, rideLogos: logosToSave, winners: winners, timerEnabled: timerEnabled, timerDuration: timerDuration, gameMode: gameMode)
+        let setup = GameSetup(scentBoxes: scentBoxes, rideLogos: logosToSave, timerEnabled: timerEnabled, timerDuration: timerDuration, gameMode: gameMode)
         if let data = encodeGameSetup(setup) {
             UserDefaults.standard.set(data, forKey: "gameSetup")
             DispatchQueue.main.async {
@@ -276,7 +252,6 @@ class GameManager: ObservableObject {
             let setup = try JSONDecoder().decode(GameSetup.self, from: data)
             scentBoxes = setup.scentBoxes
             rideLogos = loadedRideLogos(from: setup)
-            winners = setup.winners
             
             timerEnabled = setup.timerEnabled
             timerDuration = setup.timerDuration
@@ -287,3 +262,4 @@ class GameManager: ObservableObject {
         }
     }
 }
+

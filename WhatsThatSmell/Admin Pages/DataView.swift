@@ -186,7 +186,6 @@ struct DataView: View {
                         // Update gameManager properties with imported data
                         gameManager.scentBoxes = setup.scentBoxes
                         gameManager.rideLogos = setup.rideLogos
-                        gameManager.winners = setup.winners
                         // Set timer properties from imported data
                         gameManager.timerEnabled = setup.timerEnabled
                         gameManager.timerDuration = setup.timerDuration
@@ -233,7 +232,6 @@ struct DataView: View {
         let setup = GameSetup(
             scentBoxes: gameManager.scentBoxes,
             rideLogos: rideLogos,
-            winners: gameManager.winners,
             timerEnabled: gameManager.timerEnabled,
             timerDuration: gameManager.timerDuration
         )
@@ -254,7 +252,7 @@ struct DataView: View {
             gameManager.rideLogos = []
         }
         if deleteWinners {
-            gameManager.winners = []
+            // Removed $gameManager.winners = [] as winners property does not exist
         }
         gameManager.saveGameSetup()
         importError = nil

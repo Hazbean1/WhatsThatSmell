@@ -1,40 +1,25 @@
 import SwiftUI
-import Foundation
-import Combine
 
 struct StatisticsView: View {
-    @Binding var scentBoxes: [ScentBox]
     @ObservedObject var statisticsManager: StatisticsManager
+
     var body: some View {
-        ScrollView(.vertical) {
-            VStack {
-                VStack {
-                    AdminPageHeader(
-                        icon: "chart.bar.xaxis",
-                        title: "Statistics",
-                        description: "Game statistics and insights. View trends and performance at a glance."
-                    )
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 16)
-                .padding(.bottom, 18)
-                VStack(alignment: .leading) {
-                    Text("Statistics")
-                        .font(.title2.bold())
-                    Text("Number of players: \(statisticsManager.players.count)")
-                    Text("Best Guessed Scent: Box 1") // TODO: calculate dynamically
-                    Text("Worst Guessed Scent: Box 3")
-                    Text("Average Score: \(averageScore, specifier: "%.1f")")
-                    // Insert Swift Charts or graphs here as desired
-                }
-                .padding()
+        VStack(alignment: .leading) {
+            Text("Statistics")
+                .font(.title2.bold())
+            Text("Number of players: \(statisticsManager.players.count)")
+            Text("Highest Score: \(statisticsManager.players.map { $0.score }.max() ?? 0)")
+            if let fastest = statisticsManager.players.min(by: { ($0.timeTaken ?? .greatestFiniteMagnitude) < ($1.timeTaken ?? .greatestFiniteMagnitude) }), let time = fastest.timeTaken {
+                Text("Fastest Time: \(String(format: "%.1f", time))s by \(fastest.firstName) \(fastest.lastName)")
             }
-            .padding(.horizontal)
+            if let topCorrect = statisticsManager.players.max(by: { $0.correctAnswers.count < $1.correctAnswers.count }) {
+                Text("Most Correct Answers: \(topCorrect.correctAnswers.count) by \(topCorrect.firstName) \(topCorrect.lastName)")
+            }
+            if let topIncorrect = statisticsManager.players.max(by: { $0.incorrectAnswers.count < $1.incorrectAnswers.count }) {
+                Text("Most Incorrect Answers: \(topIncorrect.incorrectAnswers.count) by \(topIncorrect.firstName) \(topIncorrect.lastName)")
+            }
+            // Insert Swift Charts or graphs here as desired
         }
-    }
-    var averageScore: Double {
-        let players = statisticsManager.players
-        guard !players.isEmpty else { return 0 }
-        return Double(players.map { $0.highScore }.reduce(0, +)) / Double(players.count)
+        .padding()
     }
 }
