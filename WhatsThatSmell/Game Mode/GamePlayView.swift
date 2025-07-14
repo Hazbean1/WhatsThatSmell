@@ -19,7 +19,7 @@ private struct ScentBoxesRowView: View {
     
     var body: some View {
         GeometryReader { (scentGeo: GeometryProxy) in
-            HStack(spacing: 18) {
+            HStack(spacing: fixedWidth < 130 ? 10 : 18) {
                 ForEach(gameManager.scentBoxes) { box in
                     VStack(spacing: 7) {
                         ZStack {
@@ -52,6 +52,7 @@ private struct ScentBoxesRowView: View {
                         }
                         Text(box.label)
                             .font(.subheadline.bold())
+                            .minimumScaleFactor(0.7)
                             .multilineTextAlignment(.center)
                             .frame(width: fixedWidth)
                             .foregroundColor(.primary)
@@ -135,38 +136,81 @@ private struct RideLogoDeckView: View {
     let row2HasLabel: Bool
     let cardLabelHeightScaled: CGFloat
     let rideLogoButton: (RideLogo, CGFloat, CGFloat, CGFloat) -> AnyView
+    let availableWidth: CGFloat
+    let availableHeight: CGFloat
     
     var body: some View {
         let unassignedLogos = shuffledRideLogos.filter { !assignedCardIDs.contains($0.id) }
+        let spacing: CGFloat = fixedWidth < 130 ? 10 : 18
+        let horizontalPadding: CGFloat = 48
+        
         if unassignedLogos.count <= cardsPerRow {
-            HStack(spacing: 18) {
-                ForEach(unassignedLogos) { logo in
-                    rideLogoButton(logo, fixedHeight, fixedWidth, cardCornerRadius)
+            let cardCount: CGFloat = CGFloat(unassignedLogos.count)
+            let neededSpacingWidth: CGFloat = max(cardCount - 1, 0) * spacing
+            let maxCardsInRow = max(cardCount, 1)
+            let cardWidth = min(fixedWidth, (availableWidth - neededSpacingWidth - horizontalPadding) / maxCardsInRow)
+            let cardHeight = fixedHeight
+            
+            if (cardWidth * cardCount) + neededSpacingWidth + horizontalPadding > availableWidth {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: spacing) {
+                        ForEach(unassignedLogos) { logo in
+                            rideLogoButton(logo, cardHeight, cardWidth, cardCornerRadius)
+                        }
+                    }
+                    .padding(.horizontal, 24)
+                    .frame(height: cardHeight + (row1HasLabel ? cardLabelHeightScaled : 0))
                 }
+                .frame(maxWidth: .infinity, alignment: .center)
+            } else {
+                HStack(spacing: spacing) {
+                    ForEach(unassignedLogos) { logo in
+                        rideLogoButton(logo, cardHeight, cardWidth, cardCornerRadius)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .center)
+                .frame(height: cardHeight + (row1HasLabel ? cardLabelHeightScaled : 0))
+                .padding(.horizontal, 24)
             }
-            .frame(maxWidth: .infinity, alignment: .center)
-            .frame(height: fixedHeight + (row1HasLabel ? cardLabelHeightScaled : 0))
-            .padding(.horizontal, 24)
         } else {
             let splitIndexUnassigned = min(cardsPerRow, unassignedLogos.count)
             let row1Unassigned = unassignedLogos.prefix(splitIndexUnassigned)
             let row2Unassigned = unassignedLogos.suffix(unassignedLogos.count - splitIndexUnassigned)
+            
+            // Calculate horizontal card width and vertical card height to fit within availableWidth and availableHeight
+            let maxCardsInRow = CGFloat(cardsPerRow)
+            let maxRow1Cards = CGFloat(row1Unassigned.count)
+            let maxRow2Cards = CGFloat(row2Unassigned.count)
+            
+            // Horizontal card width based on the widest row (row with max cards)
+            let maxCardsInAnyRow = max(maxRow1Cards, maxRow2Cards)
+            let totalSpacingWidth = spacing * (maxCardsInAnyRow - 1)
+            let cardWidth = min(fixedWidth, (availableWidth - totalSpacingWidth - horizontalPadding) / maxCardsInAnyRow)
+            
+            // Vertical card height calculation: Two rows + spacing + labels must fit in availableHeight
+            let totalVerticalSpacing: CGFloat = 18
+            let labelHeightRow1: CGFloat = row1HasLabel ? cardLabelHeightScaled : 0
+            let labelHeightRow2: CGFloat = row2HasLabel ? cardLabelHeightScaled : 0
+            let totalLabelHeight = labelHeightRow1 + labelHeightRow2
+            let maxCardHeight = (availableHeight - totalVerticalSpacing - totalLabelHeight) / 2
+            let cardHeight = min(fixedHeight, maxCardHeight)
+            
             VStack(spacing: 18) {
-                HStack(spacing: 18) {
+                HStack(spacing: spacing) {
                     ForEach(row1Unassigned) { logo in
-                        rideLogoButton(logo, fixedHeight, fixedWidth, cardCornerRadius)
+                        rideLogoButton(logo, cardHeight, cardWidth, cardCornerRadius)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .center)
-                .frame(height: fixedHeight + (row1HasLabel ? cardLabelHeightScaled : 0))
+                .frame(height: cardHeight + (row1HasLabel ? cardLabelHeightScaled : 0))
                 .padding(.horizontal, 24)
-                HStack(spacing: 18) {
+                HStack(spacing: spacing) {
                     ForEach(row2Unassigned) { logo in
-                        rideLogoButton(logo, fixedHeight, fixedWidth, cardCornerRadius)
+                        rideLogoButton(logo, cardHeight, cardWidth, cardCornerRadius)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .center)
-                .frame(height: fixedHeight + (row2HasLabel ? cardLabelHeightScaled : 0))
+                .frame(height: cardHeight + (row2HasLabel ? cardLabelHeightScaled : 0))
                 .padding(.horizontal, 24)
             }
         }
@@ -217,7 +261,15 @@ struct GamePlayView: View {
     // New state for Party mode full screen presentation
     @State private var showPartyFullScreen: Bool = false
     
-    private let cardsPerRow = 7
+    private var cardsPerRow: Int {
+        // Detect iPad mini by model identifier substring
+        #if os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .pad, let name = UIDevice.current.modelIdentifier?.lowercased() {
+            if name.contains("ipadmini") { return 6 }
+        }
+        #endif
+        return 7
+    }
 
     struct SubmissionResult {
         let score: Int
@@ -256,7 +308,7 @@ struct GamePlayView: View {
             let topBarHeight: CGFloat = 40
             let scentBoxHeight: CGFloat = 210
             let rowHeight: CGFloat = 180
-            let rowSpacing: CGFloat = shuffledRideLogos.count > cardsPerRow ? 18 : 0
+            var rowSpacing: CGFloat = shuffledRideLogos.count > cardsPerRow ? 18 : 0
             let rideRows = shuffledRideLogos.count <= cardsPerRow ? 1 : 2
             let scentCardLabelHeight: CGFloat = 26
             let rideCardLabelHeight: CGFloat = 22
@@ -274,32 +326,54 @@ struct GamePlayView: View {
             }
 
             let availableHeight: CGFloat = UIScreen.main.bounds.height
+            let availableWidth: CGFloat = UIScreen.main.bounds.width
             let scentLabelBlock = scentBoxHeight + scentCardLabelHeight
             let bottomSpacer: CGFloat = 16
             let rideDeckHeight = CGFloat(rideRows) * rowHeight + CGFloat(rideRows - 1) * rowSpacing
             let rideLabelHeights: CGFloat = (row1HasLabel ? rideCardLabelHeight : 0) + (row2HasLabel ? rideCardLabelHeight : 0)
             let extraSpacingForLabels: CGFloat = (row1HasLabel || row2HasLabel) ? rowSpacing : 0
             let neededHeight = topBarHeight + scentLabelBlock + rowSpacing + rideDeckHeight + rideLabelHeights + extraSpacingForLabels + bottomSpacer
-            let scale = min(1, availableHeight / neededHeight)
-            let cardHeight = scentBoxHeight * scale
-            let cardWidth = 160 * scale
-            let cardCornerRadius = 24 * (cardHeight / 180)
-            let cardLabelHeightScaled = rideCardLabelHeight * scale
-            let scentCardLabelHeightScaled = scentCardLabelHeight * scale
-            let fixedHeight = fixedCardHeight ?? cardHeight
-            let fixedWidth = fixedCardWidth ?? cardWidth
-            self.rideRows = rideRows
-            self.rowSpacing = rowSpacing
-            self.splitIndex = splitIndex
-            self.row1HasLabel = row1HasLabel
-            self.row2HasLabel = row2HasLabel
-            self.cardHeight = cardHeight
-            self.cardWidth = cardWidth
-            self.cardCornerRadius = cardCornerRadius
-            self.cardLabelHeightScaled = cardLabelHeightScaled
-            self.scentCardLabelHeightScaled = scentCardLabelHeightScaled
-            self.fixedHeight = fixedHeight
-            self.fixedWidth = fixedWidth
+            var scale = min(1, availableHeight / neededHeight)
+            
+            // Adjust layout for small screens
+            let smallScreen = availableWidth < 390 || availableHeight < 700
+            if smallScreen {
+                rowSpacing = 10
+                let cardWidthCandidate = 120 * scale
+                let cardHeightCandidate = min(scentBoxHeight * scale, 170)
+                let cardCornerRadiusCandidate = max(16, 24 * (cardHeightCandidate / 180))
+                // Override previously computed values
+                self.rowSpacing = rowSpacing
+                self.cardWidth = cardWidthCandidate
+                self.cardHeight = cardHeightCandidate
+                self.cardCornerRadius = cardCornerRadiusCandidate
+                self.cardLabelHeightScaled = rideCardLabelHeight * scale
+                self.scentCardLabelHeightScaled = scentCardLabelHeight * scale
+                self.fixedHeight = fixedCardHeight ?? cardHeightCandidate
+                self.fixedWidth = fixedCardWidth ?? cardWidthCandidate
+                self.rideRows = rideRows
+                self.splitIndex = splitIndex
+                self.row1HasLabel = row1HasLabel
+                self.row2HasLabel = row2HasLabel
+            } else {
+                let cardHeight = scentBoxHeight * scale
+                let cardWidth = 160 * scale
+                let cardCornerRadius = 24 * (cardHeight / 180)
+                let cardLabelHeightScaled = rideCardLabelHeight * scale
+                let scentCardLabelHeightScaled = scentCardLabelHeight * scale
+                self.rideRows = rideRows
+                self.rowSpacing = rowSpacing
+                self.splitIndex = splitIndex
+                self.row1HasLabel = row1HasLabel
+                self.row2HasLabel = row2HasLabel
+                self.cardHeight = cardHeight
+                self.cardWidth = cardWidth
+                self.cardCornerRadius = cardCornerRadius
+                self.cardLabelHeightScaled = cardLabelHeightScaled
+                self.scentCardLabelHeightScaled = scentCardLabelHeightScaled
+                self.fixedHeight = fixedCardHeight ?? cardHeight
+                self.fixedWidth = fixedCardWidth ?? cardWidth
+            }
         }
     }
 
@@ -540,7 +614,10 @@ struct GamePlayView: View {
             if gameManager.timerEnabled {
                 HStack(spacing: 6) {
                     Image(systemName: "timer").font(.system(size: 19)).foregroundColor(.accentColor)
-                    Text(timerString).font(.headline.monospacedDigit()).foregroundColor(.accentColor)
+                    Text(timerString)
+                        .font(.headline.monospacedDigit())
+                        .foregroundColor(.accentColor)
+                        .minimumScaleFactor(0.7)
                 }
                 .padding(.trailing, 4)
             }
@@ -601,10 +678,13 @@ struct GamePlayView: View {
                     cardLabelHeightScaled: layout.cardLabelHeightScaled,
                     rideLogoButton: { logo, height, width, radius in
                         rideLogoButton(logo: logo, fixedHeight: height, fixedWidth: width, cardCornerRadius: radius)
-                    }
+                    },
+                    availableWidth: innerGeo.size.width,
+                    availableHeight: innerGeo.size.height
                 )
                 Spacer()
             }
+            .clipped()
             .frame(height: innerGeo.size.height)
         }
     }
@@ -638,7 +718,7 @@ struct GamePlayView: View {
             + 16
 
         let scale = availableHeight / neededHeight
-        return min(1, scale)
+        return max(0.72, min(1, scale))
     }
     
     private func rideLogoButton(logo: RideLogo, fixedHeight: CGFloat, fixedWidth: CGFloat, cardCornerRadius: CGFloat) -> AnyView {
@@ -773,6 +853,7 @@ private struct RideLogoCard: View {
             if logo.showName {
                 Text(logo.name)
                     .font(.caption)
+                    .minimumScaleFactor(0.7)
                     .foregroundColor(.primary)
                     .lineLimit(2)
                     .frame(maxWidth: width * (95/140))
@@ -810,12 +891,12 @@ private struct RideLogoCard: View {
         RideLogo(id: UUID(), imageName: "wickerman-logo", name: "Wicker Man", showName: true, backgroundColor: CodableColor(UIColor.red)),
         RideLogo(id: UUID(), imageName: "gangsta-logo", name: "Gangsta Granny", showName: true, backgroundColor: CodableColor(UIColor.systemGreen)),
         RideLogo(id: UUID(), imageName: "altonmanor-logo", name: "The Curse at Alton Manor", showName: false, backgroundColor: CodableColor(UIColor.purple)),
-        RideLogo(id: UUID(), imageName: "wickerman-logo", name: "Wicker Man", showName: true, backgroundColor: CodableColor(UIColor.red)),
-        RideLogo(id: UUID(), imageName: "gangsta-logo", name: "Gangsta Granny", showName: true, backgroundColor: CodableColor(UIColor.systemGreen)),
         RideLogo(id: UUID(), imageName: "altonmanor-logo", name: "The Curse at Alton Manor", showName: false, backgroundColor: CodableColor(UIColor.purple)),
         RideLogo(id: UUID(), imageName: "wickerman-logo", name: "Wicker Man", showName: true, backgroundColor: CodableColor(UIColor.red)),
         RideLogo(id: UUID(), imageName: "gangsta-logo", name: "Gangsta Granny", showName: true, backgroundColor: CodableColor(UIColor.systemGreen)),
+        RideLogo(id: UUID(), imageName: "altonmanor-logo", name: "The Curse at Alton Manor", showName: false, backgroundColor: CodableColor(UIColor.purple)),
         RideLogo(id: UUID(), imageName: "hex-logo", name: "Hex", showName: false, backgroundColor: CodableColor(UIColor.systemTeal))
+        
     ]
     return GamePlayView()
         .environmentObject(manager)
@@ -882,4 +963,22 @@ class StatisticsManager: ObservableObject {
         }
     }
 }
+
+#if os(iOS)
+import UIKit
+import Darwin
+
+extension UIDevice {
+    var modelIdentifier: String? {
+        var systemInfo = utsname()
+        uname(&systemInfo)
+        let mirror = Mirror(reflecting: systemInfo.machine)
+        let identifier = mirror.children.reduce("") { identifier, element in
+            guard let value = element.value as? Int8, value != 0 else { return identifier }
+            return identifier + String(UnicodeScalar(UInt8(value)))
+        }
+        return identifier
+    }
+}
+#endif
 
