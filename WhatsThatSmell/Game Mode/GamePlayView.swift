@@ -452,19 +452,23 @@ struct GamePlayView: View {
                         )
                         resultSummary = submissionResult
                         
+                        // Player data is now always saved at submission time, regardless of mode.
+                        statisticsManager.recordResult(
+                            playerFirstName: gameManager.firstName,
+                            playerLastName: gameManager.lastName,
+                            score: score,
+                            total: total,
+                            timeTaken: timeTaken,
+                            boxResults: boxResults
+                        )
+                        
                         // Set showPartyFullScreen for both Party and Stage modes
                         if gameManager.gameMode == "Party" || gameManager.gameMode == "Stage" {
                             showPartyFullScreen = true
                         } else {
-                            // Update statistics for other game modes
-                            statisticsManager.recordResult(
-                                playerFirstName: gameManager.firstName,
-                                playerLastName: gameManager.lastName,
-                                score: score,
-                                total: total,
-                                timeTaken: timeTaken,
-                                boxResults: boxResults
-                            )
+                            // Previously recorded stats here, now removed to avoid duplicate recording
+                            // statisticsManager.recordResult(...) call removed per instructions
+
                             showResult = true
                         }
                     }
@@ -591,14 +595,15 @@ struct GamePlayView: View {
                         }
                     },
                     recordStats: {
-                        statisticsManager.recordResult(
-                            playerFirstName: gameManager.firstName,
-                            playerLastName: gameManager.lastName,
-                            score: result.score,
-                            total: result.total,
-                            timeTaken: result.timeTaken,
-                            boxResults: result.boxResults
-                        )
+                        // Removed duplicate statisticsManager.recordResult call here per instructions
+                        // statisticsManager.recordResult(
+                        //     playerFirstName: gameManager.firstName,
+                        //     playerLastName: gameManager.lastName,
+                        //     score: result.score,
+                        //     total: result.total,
+                        //     timeTaken: result.timeTaken,
+                        //     boxResults: result.boxResults
+                        // )
                         // Optionally insert code to record to a remote database here
                     },
                     mode: gameManager.gameMode
@@ -915,11 +920,21 @@ class StatisticsManager: ObservableObject {
         let boxResults: [(ScentBox, RideLogo?, Bool)]
     }
 
+    struct Player: Identifiable, Equatable {
+        let id: UUID
+        let firstName: String
+        let lastName: String
+        var highScore: Int
+    }
+
     @Published var totalGames: Int = 0
     @Published var playerResults: [PlayerResult] = []
     @Published var scentGuessCounts: [UUID: Int] = [:]
     @Published var scentWrongCounts: [UUID: Int] = [:]
     @Published var scentAccuracy: [UUID: (correct: Int, total: Int)] = [:]
+    
+    // Array used for unique player tracking for stats and player views
+    @Published var players: [Player] = []
 
     var summary: StatisticsSummary {
         StatisticsSummary(
@@ -946,6 +961,16 @@ class StatisticsManager: ObservableObject {
     func recordResult(playerFirstName: String, playerLastName: String, score: Int, total: Int, timeTaken: TimeInterval?, boxResults: [(ScentBox, RideLogo?, Bool)]) {
         totalGames += 1
         playerResults.append(PlayerResult(firstName: playerFirstName, lastName: playerLastName, score: score, total: total, timeTaken: timeTaken, boxResults: boxResults))
+        
+        // Check if this player exists in players list, add if not
+        if !players.contains(where: { $0.firstName == playerFirstName && $0.lastName == playerLastName }) {
+            let newPlayer = Player(id: UUID(), firstName: playerFirstName, lastName: playerLastName, highScore: score)
+            players.append(newPlayer)
+        } else {
+            // Optionally update high score if new score is higher (currently no update)
+            // Could implement logic here if desired
+        }
+        
         for (_, guess, correct) in boxResults {
             let guessID = guess?.id ?? UUID()
             scentGuessCounts[guessID] = (scentGuessCounts[guessID] ?? 0) + 1

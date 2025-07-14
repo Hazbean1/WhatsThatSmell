@@ -21,6 +21,7 @@ struct StatisticsView: View {
                 VStack(alignment: .leading) {
                     Text("Statistics")
                         .font(.title2.bold())
+                    Text("Number of results: \(players.count)")
                     Text("Best Guessed Scent: Box 1") // TODO: calculate dynamically
                     Text("Worst Guessed Scent: Box 3")
                     Text("Average Score: \(averageScore, specifier: "%.1f")")
@@ -36,3 +37,4 @@ struct StatisticsView: View {
         return Double(players.map { $0.score }.reduce(0, +)) / Double(players.count)
     }
 }
+
