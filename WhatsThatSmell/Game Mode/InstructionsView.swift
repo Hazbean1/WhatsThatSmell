@@ -17,7 +17,8 @@ struct InstructionsView: View {
         ZStack {
             // Background glass effect always visible
             Color.clear.background(.thinMaterial).ignoresSafeArea()
-            VStack(spacing: 0) {
+            ScrollView {
+                VStack(spacing: 0) {
                 HStack {
                     Button(action: { onExit?() ?? dismiss() }) {
                         Image(systemName: "xmark.circle.fill")
@@ -32,25 +33,38 @@ struct InstructionsView: View {
 
                 // Name entry form visible only when not showing instructions, countdown, or gameplay
                 if !showInstructions && !showCountdown && !showGamePlay {
-                    VStack(spacing: 18) {
-                        Text("Enter Your Name").font(.title2.bold())
-                        TextField("First Name", text: $firstName)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(maxWidth: 320)
-                            .focused($firstNameFocused)
-                            .submitLabel(.next)
-                            .onSubmit { lastNameFocused = true }
-                        TextField("Last Name", text: $lastName)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(maxWidth: 320)
-                            .focused($lastNameFocused)
-                            .submitLabel(.go)
-                            .onSubmit { submitName() }
-                        Button("Continue") { submitName() }
-                            .disabled(firstName.isEmpty || lastName.isEmpty)
-                            .frame(maxWidth: 200)
-                            .padding(.top, 8)
+                    VStack {
+                        Spacer()
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 40, style: .continuous)
+                                .fill(.ultraThinMaterial)
+                                .frame(maxWidth: 400)
+                                .shadow(radius: 10)
+                            VStack(spacing: 18) {
+                                Text("What's your name?").font(.title2.bold())
+                                TextField("First Name", text: $firstName)
+                                    .textFieldStyle(.roundedBorder)
+                                    .frame(maxWidth: 320)
+                                    .focused($firstNameFocused)
+                                    .submitLabel(.next)
+                                    .onSubmit { lastNameFocused = true }
+                                TextField("Last Name", text: $lastName)
+                                    .textFieldStyle(.roundedBorder)
+                                    .frame(maxWidth: 320)
+                                    .focused($lastNameFocused)
+                                    .submitLabel(.go)
+                                    .onSubmit { submitName() }
+                                Button("Continue") { submitName() }
+                                    .disabled(firstName.isEmpty || lastName.isEmpty)
+                                    .frame(maxWidth: 200)
+                                    .padding(.top, 8)
+                            }
+                            .padding(24)
+                            .frame(maxWidth: 360)
+                        }
+                        Spacer()
                     }
+                    .frame(minHeight: 0, maxHeight: .infinity)
                     .padding(.vertical, 24)
                 }
 
@@ -181,8 +195,17 @@ struct InstructionsView: View {
                     .padding()
                 }
                 Spacer()
+                }
+                .padding(.bottom, keyboardObserver.keyboardHeight)
             }
-            .padding(.bottom, keyboardObserver.keyboardHeight)
+            .scrollDismissesKeyboard(.interactively)
+            .task {
+                if !showInstructions && !showCountdown && !showGamePlay {
+                    await MainActor.run {
+                        firstNameFocused = true
+                    }
+                }
+            }
         }
         .ignoresSafeArea()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -217,4 +240,3 @@ struct InstructionsView: View {
         }
     }
 }
-
