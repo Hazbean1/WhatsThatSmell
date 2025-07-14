@@ -44,12 +44,14 @@ struct InstructionsView: View {
                                 Text("What's your name?").font(.title2.bold())
                                 TextField("First Name", text: $firstName)
                                     .textFieldStyle(.roundedBorder)
+                                    .textInputAutocapitalization(.words)
                                     .frame(maxWidth: 320)
                                     .focused($firstNameFocused)
                                     .submitLabel(.next)
                                     .onSubmit { lastNameFocused = true }
                                 TextField("Last Name", text: $lastName)
                                     .textFieldStyle(.roundedBorder)
+                                    .textInputAutocapitalization(.words)
                                     .frame(maxWidth: 320)
                                     .focused($lastNameFocused)
                                     .submitLabel(.go)
@@ -231,12 +233,104 @@ struct InstructionsView: View {
 
     private func submitName() {
         guard !firstName.isEmpty, !lastName.isEmpty else { return }
-        gameManager.firstName = firstName
-        gameManager.lastName = lastName
+        gameManager.firstName = smartCapitalizeName(firstName.trimmingCharacters(in: .whitespacesAndNewlines))
+        gameManager.lastName = smartCapitalizeName(lastName.trimmingCharacters(in: .whitespacesAndNewlines))
         withAnimation {
             showInstructions = true
             firstNameFocused = false
             lastNameFocused = false
         }
+    }
+
+    private func smartCapitalizeName(_ name: String) -> String {
+        // Lowercase particles to keep lowercase
+        let lowercaseParticles = ["de", "van", "von", "da", "di", "le", "la", "du", "del", "della", "der", "den", "het", "het", "ter", "ten", "und", "ap", "af", "el"]
+
+        // Helper function to capitalize a single word smartly
+        func capitalizeWord(_ word: String) -> String {
+            let lowercasedWord = word.lowercased()
+            if lowercaseParticles.contains(lowercasedWord) {
+                return lowercasedWord
+            }
+
+            // Handle prefixes Mc, Mac, O'
+            if lowercasedWord.hasPrefix("mc") && lowercasedWord.count > 2 {
+                let indexAfterPrefix = lowercasedWord.index(lowercasedWord.startIndex, offsetBy: 2)
+                let afterPrefix = lowercasedWord[indexAfterPrefix...]
+                return "Mc" + afterPrefix.prefix(1).uppercased() + afterPrefix.dropFirst()
+            }
+
+            if lowercasedWord.hasPrefix("mac") && lowercasedWord.count > 3 {
+                let indexAfterPrefix = lowercasedWord.index(lowercasedWord.startIndex, offsetBy: 3)
+                let afterPrefix = lowercasedWord[indexAfterPrefix...]
+                return "Mac" + afterPrefix.prefix(1).uppercased() + afterPrefix.dropFirst()
+            }
+
+            if lowercasedWord.hasPrefix("o'") && lowercasedWord.count > 2 {
+                let indexAfterPrefix = lowercasedWord.index(lowercasedWord.startIndex, offsetBy: 2)
+                let afterPrefix = lowercasedWord[indexAfterPrefix...]
+                return "O'" + afterPrefix.prefix(1).uppercased() + afterPrefix.dropFirst()
+            }
+
+            // Default: capitalize first letter, rest lowercase
+            return lowercasedWord.prefix(1).uppercased() + lowercasedWord.dropFirst()
+        }
+
+        // Split by spaces, hyphens and process each component
+        let separators = CharacterSet(charactersIn: " -")
+        var resultWords: [String] = []
+
+        // We split the original string by spaces, but we want to preserve separators (space or hyphen).
+        // So we process by scanning characters.
+        var currentWord = ""
+        var result = ""
+
+        for char in name {
+            if separators.contains(char.unicodeScalars.first!) {
+                // process current word
+                if !currentWord.isEmpty {
+                    resultWords.append(currentWord)
+                    currentWord = ""
+                }
+                resultWords.append(String(char))
+            } else {
+                currentWord.append(char)
+            }
+        }
+        if !currentWord.isEmpty {
+            resultWords.append(currentWord)
+        }
+
+        // Process each word or separator
+        for item in resultWords.indices {
+            let part = resultWords[item]
+            if part == " " || part == "-" {
+                // separator, just append
+                continue
+            } else {
+                // split further by apostrophes if any
+                let apostropheSeparated = part.split(separator: "'", omittingEmptySubsequences: false)
+                let processedParts = apostropheSeparated.map { capitalizeWord(String($0)) }
+                // rejoin with apostrophes
+                resultWords[item] = processedParts.joined(separator: "'")
+            }
+        }
+
+        // Recombine all parts
+        var finalName = ""
+        for part in resultWords {
+            if part == " " || part == "-" {
+                finalName.append(part)
+            } else {
+                // Append word
+                if !finalName.isEmpty && !finalName.hasSuffix(" ") && !finalName.hasSuffix("-") {
+                    finalName.append(" ")
+                }
+                finalName.append(part)
+            }
+        }
+
+        // Remove extra spaces (in case)
+        return finalName.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
