@@ -4,7 +4,7 @@ import Combine
 
 struct StatisticsView: View {
     @Binding var scentBoxes: [ScentBox]
-    @Binding var players: [Player]
+    @ObservedObject var statisticsManager: StatisticsManager
     var body: some View {
         ScrollView(.vertical) {
             VStack {
@@ -21,7 +21,7 @@ struct StatisticsView: View {
                 VStack(alignment: .leading) {
                     Text("Statistics")
                         .font(.title2.bold())
-                    Text("Number of results: \(players.count)")
+                    Text("Number of players: \(statisticsManager.players.count)")
                     Text("Best Guessed Scent: Box 1") // TODO: calculate dynamically
                     Text("Worst Guessed Scent: Box 3")
                     Text("Average Score: \(averageScore, specifier: "%.1f")")
@@ -33,8 +33,8 @@ struct StatisticsView: View {
         }
     }
     var averageScore: Double {
+        let players = statisticsManager.players
         guard !players.isEmpty else { return 0 }
-        return Double(players.map { $0.score }.reduce(0, +)) / Double(players.count)
+        return Double(players.map { $0.highScore }.reduce(0, +)) / Double(players.count)
     }
 }
-

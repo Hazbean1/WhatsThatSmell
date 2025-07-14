@@ -28,6 +28,7 @@ struct AdminView: View {
     @Binding var branding: Branding
     @Binding var splitViewVisibility: NavigationSplitViewVisibility
     @EnvironmentObject var gameManager: GameManager
+    @EnvironmentObject var statisticsManager: StatisticsManager
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var selection: AdminSection = .gameSetup
     @State private var players: [Player] = []
@@ -99,11 +100,11 @@ struct AdminView: View {
                     case .gameSetup:
                         GameSetupView(scentBoxes: $gameManager.scentBoxes, rideLogos: $gameManager.rideLogos)
                     case .players:
-                        PlayersView(players: $players)
+                        PlayersView(statisticsManager: statisticsManager)
                     case .winners:
                         WinnersView(players: $players, winners: $winners)
                     case .statistics:
-                        StatisticsView(scentBoxes: $gameManager.scentBoxes, players: $players)
+                        StatisticsView(scentBoxes: $gameManager.scentBoxes, statisticsManager: statisticsManager)
                     case .data:
                         DataView(gameManager: gameManager)
                     case .options:

@@ -1,8 +1,8 @@
 import SwiftUI
 
 struct PlayersView: View {
-    @Binding var players: [Player]
-    @State private var sortKey: String = "Score"
+    @ObservedObject var statisticsManager: StatisticsManager
+    @State private var sortKey: String = "High Score"
     var body: some View {
         ScrollView(.vertical) {
             VStack {
@@ -22,7 +22,7 @@ struct PlayersView: View {
                         Picker("Sort by", selection: $sortKey) {
                             Text("First Name").tag("First Name")
                             Text("Last Name").tag("Last Name")
-                            Text("Score").tag("Score")
+                            Text("High Score").tag("High Score")
                         }
                         .pickerStyle(.segmented)
                     }
@@ -30,7 +30,7 @@ struct PlayersView: View {
                         HStack {
                             Text("\(player.firstName) \(player.lastName)")
                             Spacer()
-                            Text("\(player.score)")
+                            Text("\(player.highScore)")
                         }
                     }
                 }
@@ -39,15 +39,15 @@ struct PlayersView: View {
             .padding(.horizontal)
         }
     }
-    var sortedPlayers: [Player] {
+    var sortedPlayers: [StatisticsManager.Player] {
         switch sortKey {
         case "First Name":
-            return players.sorted { $0.firstName < $1.firstName }
+            return statisticsManager.players.sorted { $0.firstName < $1.firstName }
         case "Last Name":
-            return players.sorted { $0.lastName < $1.lastName }
-        case "Score":
-            return players.sorted { $0.score > $1.score }
-        default: return players
+            return statisticsManager.players.sorted { $0.lastName < $1.lastName }
+        case "High Score":
+            return statisticsManager.players.sorted { $0.highScore > $1.highScore }
+        default: return statisticsManager.players
         }
     }
 }
