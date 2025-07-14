@@ -63,13 +63,9 @@ private struct ScentBoxesRowView: View {
             .frame(maxWidth: .infinity, alignment: .top)
             // Responsive scent box vertical placement to better position on small & large screens
             .offset(y: {
-                let minH: CGFloat = 700
-                let maxH: CGFloat = 900
                 let height = scentGeo.size.height
-                let t = max(0, min(1, (height - minH) / (maxH - minH)))
-                let offsetBottom = (height / 3) - height
-                let offsetTop = (height / 3) - height - 0.07 * height
-                return t * offsetBottom + (1 - t) * offsetTop
+                let myHeight = fixedHeight + scentCardLabelHeightScaled
+                return height - myHeight
             }())
         }
         .frame(height: fixedHeight + scentCardLabelHeightScaled)
@@ -810,6 +806,12 @@ private struct RideLogoCard: View {
         ScentBox(id: UUID(), label: "Box Four", correctRideID: nil)
     ]
     manager.rideLogos = [
+        RideLogo(id: UUID(), imageName: "altonmanor-logo", name: "The Curse at Alton Manor", showName: false, backgroundColor: CodableColor(UIColor.purple)),
+        RideLogo(id: UUID(), imageName: "wickerman-logo", name: "Wicker Man", showName: true, backgroundColor: CodableColor(UIColor.red)),
+        RideLogo(id: UUID(), imageName: "gangsta-logo", name: "Gangsta Granny", showName: true, backgroundColor: CodableColor(UIColor.systemGreen)),
+        RideLogo(id: UUID(), imageName: "altonmanor-logo", name: "The Curse at Alton Manor", showName: false, backgroundColor: CodableColor(UIColor.purple)),
+        RideLogo(id: UUID(), imageName: "wickerman-logo", name: "Wicker Man", showName: true, backgroundColor: CodableColor(UIColor.red)),
+        RideLogo(id: UUID(), imageName: "gangsta-logo", name: "Gangsta Granny", showName: true, backgroundColor: CodableColor(UIColor.systemGreen)),
         RideLogo(id: UUID(), imageName: "altonmanor-logo", name: "The Curse at Alton Manor", showName: false, backgroundColor: CodableColor(UIColor.purple)),
         RideLogo(id: UUID(), imageName: "wickerman-logo", name: "Wicker Man", showName: true, backgroundColor: CodableColor(UIColor.red)),
         RideLogo(id: UUID(), imageName: "gangsta-logo", name: "Gangsta Granny", showName: true, backgroundColor: CodableColor(UIColor.systemGreen)),
