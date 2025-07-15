@@ -202,9 +202,16 @@ struct InstructionsView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .task {
-                if !showInstructions && !showCountdown && !showGamePlay {
-                    await MainActor.run {
+                await MainActor.run {
+                    if firstName.isEmpty && lastName.isEmpty {
                         firstNameFocused = true
+                        lastNameFocused = false
+                    } else if !firstName.isEmpty && lastName.isEmpty {
+                        firstNameFocused = false
+                        lastNameFocused = true
+                    } else {
+                        firstNameFocused = false
+                        lastNameFocused = false
                     }
                 }
             }
