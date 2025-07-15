@@ -923,7 +923,7 @@ private struct RideLogoCard: View {
     manager.firstName = "Harry"
     manager.lastName = "Hunt"
     manager.timerEnabled = true
-    manager.timerDuration = 60
+    manager.timerDuration = 15
     // Add some sample scent boxes and ride logos
     manager.scentBoxes = [
         ScentBox(id: UUID(), label: "Box One", correctRideID: nil),
