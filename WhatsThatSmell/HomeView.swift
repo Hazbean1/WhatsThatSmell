@@ -45,6 +45,57 @@ struct HomeView: View {
 
     private let correctPIN = "1234"
     
+    // MARK: - New inactivity and auto-animation timers
+    
+    @State private var inactivityTimer: Timer? = nil
+    @State private var autoAnimationTimer: Timer? = nil
+    
+    private let inactivityInterval: TimeInterval = 10.0
+    private let autoAnimationInterval: TimeInterval = 3.0
+    
+    // Resets the inactivity timer; when it fires, starts the auto logo animation timer
+    private func resetInactivityTimer() {
+        DispatchQueue.main.async {
+            inactivityTimer?.invalidate()
+            inactivityTimer = Timer.scheduledTimer(withTimeInterval: inactivityInterval, repeats: false) { _ in
+                // Must call on main thread due to MainActor isolation of gameManager and state
+                DispatchQueue.main.async {
+                    startAutoLogoAnimation()
+                }
+            }
+        }
+    }
+    
+    // Starts repeating timer to animate random logos at intervals
+    private func startAutoLogoAnimation() {
+        DispatchQueue.main.async {
+            autoAnimationTimer?.invalidate()
+            autoAnimationTimer = Timer.scheduledTimer(withTimeInterval: autoAnimationInterval, repeats: true) { _ in
+                // Must access gameManager and state on main thread due to MainActor isolation
+                DispatchQueue.main.async {
+                    guard !gameManager.rideLogos.isEmpty else { return }
+                    let randomIndex = Int.random(in: 0..<gameManager.rideLogos.count)
+                    // Pass dummy positions (CGPoint.zero) and center (CGPoint.zero) since we don't have exact geometry here
+                    triggerLogoEasterEgg(for: randomIndex, at: .zero, center: .zero)
+                }
+            }
+        }
+    }
+    
+    // Stops auto animation timer
+    private func stopAutoLogoAnimation() {
+        DispatchQueue.main.async {
+            autoAnimationTimer?.invalidate()
+            autoAnimationTimer = nil
+        }
+    }
+    
+    // Registers user activity: stops auto animation and resets inactivity timer
+    private func registerUserActivity() {
+        stopAutoLogoAnimation()
+        resetInactivityTimer()
+    }
+
     private func updateGradientColors() {
         if gameManager.rideLogos.count >= 2 {
             let bgColors = gameManager.rideLogos.map { Color($0.backgroundColor.color) }
@@ -105,6 +156,7 @@ struct HomeView: View {
                             .animation(.default, value: state.bgColor)
                     }
                     .onTapGesture {
+                        registerUserActivity()
                         triggerLogoEasterEgg(for: index, at: CGPoint(x: x, y: y), center: center)
                     }
                     return AnyView(rotated.position(x: x, y: y))
@@ -124,6 +176,7 @@ struct HomeView: View {
             Color.black.opacity(0.5)
                 .ignoresSafeArea()
                 .onTapGesture {
+                    registerUserActivity()
                     DispatchQueue.main.async {
                         biometricTimeoutTimer?.invalidate()
                         biometricTimeoutTimer = nil
@@ -156,6 +209,7 @@ struct HomeView: View {
                         HStack(spacing: 16) {
                             ForEach(row, id: \.self) { key in
                                 Button(action: {
+                                    registerUserActivity()
                                     handleKeyTap(key)
                                 }) {
                                     Text(key)
@@ -245,6 +299,7 @@ struct HomeView: View {
                                 .offset(y: (keyboardObserver.keyboardHeight > 0) ? 50 : 0)
                                 .animation(.easeInOut(duration: 0.38), value: keyboardObserver.keyboardHeight)
                                 .onTapGesture {
+                                    registerUserActivity()
                                     updateGradientColors()
                                 }
 
@@ -257,6 +312,7 @@ struct HomeView: View {
                                     .animation(Animation.easeInOut(duration: 1.2).repeatForever(autoreverses: true), value: playButtonPulse)
                                     .padding(.top, -80)
                                     .onTapGesture {
+                                        registerUserActivity()
                                         showInstructions = true
                                     }
                                     .onAppear {
@@ -281,6 +337,7 @@ struct HomeView: View {
                             .aspectRatio(contentMode: .fit)
                             .frame(width: 100, height: 100)
                             .onTapGesture {
+                                registerUserActivity()
                                 let now = Date()
                                 if let lastTap = lastTapDate, now.timeIntervalSince(lastTap) < 1.0 {
                                     tapCount += 1
@@ -317,6 +374,8 @@ struct HomeView: View {
                 withAnimation(Animation.linear(duration: 10).repeatForever(autoreverses: false)) {
                     logoRotation = .degrees(360)
                 }
+                // Start inactivity timer on appear
+                resetInactivityTimer()
             }
             .onPreferenceChange(GameLogoCenterKey.self) { value in
                 gameLogoCenterY = value
@@ -326,6 +385,10 @@ struct HomeView: View {
                     biometricTimeoutTimer?.invalidate()
                     biometricTimeoutTimer = nil
                     biometricAuthInProgress = false
+                    inactivityTimer?.invalidate()
+                    inactivityTimer = nil
+                    autoAnimationTimer?.invalidate()
+                    autoAnimationTimer = nil
                 }
             }
         }
