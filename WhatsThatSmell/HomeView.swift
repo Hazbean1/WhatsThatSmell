@@ -38,6 +38,10 @@ struct HomeView: View {
     @State private var gradientColors: [Color] = [Color.blue, Color.purple]
 
     @StateObject private var keyboardObserver = KeyboardObserver()
+    
+    @State private var biometricAuthInProgress = false
+    @State private var biometricTimeoutTimer: Timer? = nil
+    private let biometricTimeoutInterval: TimeInterval = 12.0
 
     private let correctPIN = "1234"
     
@@ -120,10 +124,15 @@ struct HomeView: View {
             Color.black.opacity(0.5)
                 .ignoresSafeArea()
                 .onTapGesture {
-                    withAnimation {
-                        showPINOverlay = false
-                        pinError = false
-                        enteredPIN = ""
+                    DispatchQueue.main.async {
+                        biometricTimeoutTimer?.invalidate()
+                        biometricTimeoutTimer = nil
+                        biometricAuthInProgress = false
+                        withAnimation {
+                            showPINOverlay = false
+                            pinError = false
+                            enteredPIN = ""
+                        }
                     }
                 }
 
@@ -171,6 +180,32 @@ struct HomeView: View {
             .background(Material.ultraThin)
             .cornerRadius(20)
             .frame(maxWidth: 320)
+            
+            if biometricAuthInProgress {
+                ZStack {
+                    Color.black.opacity(0.6)
+                        .ignoresSafeArea()
+                    VStack(spacing: 16) {
+                        ProgressView()
+                            .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                            .scaleEffect(1.8)
+                        Text("Waiting for Face ID...")
+                            .foregroundColor(.white)
+                            .font(.headline)
+                    }
+                    .padding(40)
+                    .background(.ultraThinMaterial)
+                    .cornerRadius(16)
+                }
+                .transition(.opacity)
+            }
+        }
+        .onDisappear {
+            DispatchQueue.main.async {
+                biometricTimeoutTimer?.invalidate()
+                biometricTimeoutTimer = nil
+                biometricAuthInProgress = false
+            }
         }
     }
 
@@ -286,6 +321,13 @@ struct HomeView: View {
             .onPreferenceChange(GameLogoCenterKey.self) { value in
                 gameLogoCenterY = value
             }
+            .onDisappear {
+                DispatchQueue.main.async {
+                    biometricTimeoutTimer?.invalidate()
+                    biometricTimeoutTimer = nil
+                    biometricAuthInProgress = false
+                }
+            }
         }
     }
 
@@ -335,16 +377,29 @@ struct HomeView: View {
         var error: NSError?
 
         if context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) {
+            biometricAuthInProgress = true
+            biometricTimeoutTimer?.invalidate()
+            biometricTimeoutTimer = Timer.scheduledTimer(withTimeInterval: biometricTimeoutInterval, repeats: false) { _ in
+                DispatchQueue.main.async {
+                    biometricAuthInProgress = false
+                    showPINOverlay = false
+                }
+            }
+            
             let reason = "Authenticate to access the admin area."
 
-            context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason) { success, _ in
+            context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason) { success, evaluateError in
                 DispatchQueue.main.async {
+                    biometricTimeoutTimer?.invalidate()
+                    biometricTimeoutTimer = nil
+                    biometricAuthInProgress = false
                     if success {
                         withAnimation {
                             gameManager.currentView = CurrentView.admin
                             showPINOverlay = false
                         }
                     }
+                    // Removed dismissal of PIN overlay on biometric failure/cancel
                 }
             }
         }
