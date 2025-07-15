@@ -422,69 +422,7 @@ struct GamePlayView: View {
                     titleVisibility: .visible
                 ) {
                     Button("Submit", role: .destructive) {
-                        // Evaluate guesses
-                        var correctIDs: [UUID] = []
-                        var incorrectIDs: [UUID] = []
-                        var boxResults: [(ScentBox, RideLogo?, Bool)] = []
-                        for box in gameManager.scentBoxes {
-                            let assignedID = cardAssignments[box.id]
-                            let assignedLogo = assignedID.flatMap { id in
-                                shuffledRideLogos.first(where: { $0.id == id })
-                            }
-                            let isCorrect = assignedID == box.correctRideID && assignedID != nil
-                            if isCorrect {
-                                correctIDs.append(box.id)
-                            } else {
-                                incorrectIDs.append(box.id)
-                            }
-                            boxResults.append((box, assignedLogo, isCorrect))
-                        }
-                        let score = correctIDs.count
-                        let total = gameManager.scentBoxes.count
-                        let timeTaken: TimeInterval? = gameManager.timerEnabled ? (startTime != nil ? Date().timeIntervalSince(startTime!) : nil) : nil
-
-                        let submissionResult = SubmissionResult(
-                            score: score,
-                            total: total,
-                            correct: correctIDs,
-                            incorrect: incorrectIDs,
-                            timeTaken: timeTaken,
-                            boxResults: boxResults
-                        )
-                        resultSummary = submissionResult
-                        
-                        // Updated player find and record game result logic:
-                        if let player = statisticsManager.players.first(where: { $0.firstName == gameManager.firstName && $0.lastName == gameManager.lastName }) {
-                            let correctLabels = boxResults.filter { $0.2 == true }.map { $0.0.label }
-                            let incorrectLabels = boxResults.filter { $0.2 == false }.map { $0.0.label }
-                            statisticsManager.recordGameResult(
-                                for: player.id,
-                                score: score,
-                                timeTaken: timeTaken,
-                                correct: correctLabels,
-                                incorrect: incorrectLabels
-                            )
-                        } else {
-                            statisticsManager.addPlayer(firstName: gameManager.firstName, lastName: gameManager.lastName)
-                            if let player = statisticsManager.players.first(where: { $0.firstName == gameManager.firstName && $0.lastName == gameManager.lastName }) {
-                                let correctLabels = boxResults.filter { $0.2 == true }.map { $0.0.label }
-                                let incorrectLabels = boxResults.filter { $0.2 == false }.map { $0.0.label }
-                                statisticsManager.recordGameResult(
-                                    for: player.id,
-                                    score: score,
-                                    timeTaken: timeTaken,
-                                    correct: correctLabels,
-                                    incorrect: incorrectLabels
-                                )
-                            }
-                        }
-
-                        // Set showPartyFullScreen for both Party and Stage modes
-                        if gameManager.gameMode == "Party" || gameManager.gameMode == "Stage" {
-                            showPartyFullScreen = true
-                        } else {
-                            showResult = true
-                        }
+                        submit()
                     }
                     Button("Cancel", role: .cancel) {}
                 }
@@ -583,6 +521,7 @@ struct GamePlayView: View {
                             timerRunning = false
                             countdownTimer?.invalidate()
                             countdownTimer = nil
+                            submit()
                         }
                     }
                 }
@@ -849,6 +788,73 @@ struct GamePlayView: View {
         let min = timerValue / 60
         let sec = timerValue % 60
         return String(format: "%d:%02d", min, sec)
+    }
+    
+    // MARK: - Submission Logic Extracted
+    private func submit() {
+        // Evaluate guesses
+        var correctIDs: [UUID] = []
+        var incorrectIDs: [UUID] = []
+        var boxResults: [(ScentBox, RideLogo?, Bool)] = []
+        for box in gameManager.scentBoxes {
+            let assignedID = cardAssignments[box.id]
+            let assignedLogo = assignedID.flatMap { id in
+                shuffledRideLogos.first(where: { $0.id == id })
+            }
+            let isCorrect = assignedID == box.correctRideID && assignedID != nil
+            if isCorrect {
+                correctIDs.append(box.id)
+            } else {
+                incorrectIDs.append(box.id)
+            }
+            boxResults.append((box, assignedLogo, isCorrect))
+        }
+        let score = correctIDs.count
+        let total = gameManager.scentBoxes.count
+        let timeTaken: TimeInterval? = gameManager.timerEnabled ? (startTime != nil ? Date().timeIntervalSince(startTime!) : nil) : nil
+
+        let submissionResult = SubmissionResult(
+            score: score,
+            total: total,
+            correct: correctIDs,
+            incorrect: incorrectIDs,
+            timeTaken: timeTaken,
+            boxResults: boxResults
+        )
+        resultSummary = submissionResult
+        
+        // Updated player find and record game result logic:
+        if let player = statisticsManager.players.first(where: { $0.firstName == gameManager.firstName && $0.lastName == gameManager.lastName }) {
+            let correctLabels = boxResults.filter { $0.2 == true }.map { $0.0.label }
+            let incorrectLabels = boxResults.filter { $0.2 == false }.map { $0.0.label }
+            statisticsManager.recordGameResult(
+                for: player.id,
+                score: score,
+                timeTaken: timeTaken,
+                correct: correctLabels,
+                incorrect: incorrectLabels
+            )
+        } else {
+            statisticsManager.addPlayer(firstName: gameManager.firstName, lastName: gameManager.lastName)
+            if let player = statisticsManager.players.first(where: { $0.firstName == gameManager.firstName && $0.lastName == gameManager.lastName }) {
+                let correctLabels = boxResults.filter { $0.2 == true }.map { $0.0.label }
+                let incorrectLabels = boxResults.filter { $0.2 == false }.map { $0.0.label }
+                statisticsManager.recordGameResult(
+                    for: player.id,
+                    score: score,
+                    timeTaken: timeTaken,
+                    correct: correctLabels,
+                    incorrect: incorrectLabels
+                )
+            }
+        }
+
+        // Set showPartyFullScreen for both Party and Stage modes
+        if gameManager.gameMode == "Party" || gameManager.gameMode == "Stage" {
+            showPartyFullScreen = true
+        } else {
+            showResult = true
+        }
     }
 }
 
