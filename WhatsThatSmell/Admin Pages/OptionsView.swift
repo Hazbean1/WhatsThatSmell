@@ -68,11 +68,70 @@ struct OptionsView: View {
                             timerDuration = Double(timerMinutes * 60 + timerSeconds)
                         }
                     }
-                    Picker("Game Mode", selection: $gameManager.gameMode) {
-                        Text("Stage").tag("Stage")
-                        Text("Party").tag("Party")
+
+                    // Custom Game Mode selector with description box
+                    Text("Game Mode")
+                        .font(.headline)
+                        .padding(.top, 12)
+                        .padding(.bottom, 4)
+                    HStack(alignment: .top, spacing: 24) {
+                        HStack(spacing: 40) {
+                            Button(action: {
+                                gameManager.gameMode = "Stage"
+                            }) {
+                                VStack(spacing: 8) {
+                                    Image(systemName: "theatermasks")
+                                        .resizable()
+                                        .scaledToFit()
+                                        .frame(width: gameManager.gameMode == "Stage" ? 48 : 36, height: gameManager.gameMode == "Stage" ? 48 : 36)
+                                        .foregroundColor(gameManager.gameMode == "Stage" ? .accentColor : .secondary)
+                                        .padding(8)
+                                        .background(gameManager.gameMode == "Stage" ? Color.accentColor.opacity(0.2) : Color.clear)
+                                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                                    Text("Stage")
+                                        .font(gameManager.gameMode == "Stage" ? .headline.bold() : .subheadline)
+                                        .foregroundColor(gameManager.gameMode == "Stage" ? .accentColor : .primary)
+                                }
+                            }
+                            .buttonStyle(PlainButtonStyle())
+
+                            Button(action: {
+                                gameManager.gameMode = "Party"
+                            }) {
+                                VStack(spacing: 8) {
+                                    Image(systemName: "music.mic")
+                                        .resizable()
+                                        .scaledToFit()
+                                        .frame(width: gameManager.gameMode == "Party" ? 48 : 36, height: gameManager.gameMode == "Party" ? 48 : 36)
+                                        .foregroundColor(gameManager.gameMode == "Party" ? .accentColor : .secondary)
+                                        .padding(8)
+                                        .background(gameManager.gameMode == "Party" ? Color.accentColor.opacity(0.2) : Color.clear)
+                                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                                    Text("Party")
+                                        .font(gameManager.gameMode == "Party" ? .headline.bold() : .subheadline)
+                                        .foregroundColor(gameManager.gameMode == "Party" ? .accentColor : .primary)
+                                }
+                            }
+                            .buttonStyle(PlainButtonStyle())
+                        }
+                        .fixedSize()
+
+                        VStack(alignment: .leading) {
+                            if gameManager.gameMode == "Stage" {
+                                Text("Stage mode is traditional: reveal scores and results at the end of the game. Ideal for a smaller number of players playing with an audience.")
+                            } else if gameManager.gameMode == "Party" {
+                                Text("Party mode is fast and fun: players see instant feedback and results after each game. Perfect for lively parties!")
+                            } else {
+                                Text("Select a game mode to see its description.")
+                            }
+                        }
+                        .padding(12)
+                        .background(Color(.systemGray6))
+                        .cornerRadius(10)
+                        .frame(minWidth: 220)
                     }
-                    .pickerStyle(.segmented)
+                    .padding(.bottom, 12)
+
                     HStack {
                         Text("Admin PIN")
                         SecureField("PIN", text: $adminPIN)
@@ -95,3 +154,4 @@ struct OptionsView: View {
         }
     }
 }
+
