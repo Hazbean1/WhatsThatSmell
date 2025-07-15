@@ -5,6 +5,23 @@ struct PlayersView: View {
     @State private var selectedPlayer: Player? = nil
     @State private var showEditSheet = false
     
+    @State private var sortMode: SortMode = .firstName
+    @State private var isEditing = false
+    enum SortMode { case firstName, lastName, score, timeTaken }
+    
+    private var sortedPlayers: [Player] {
+        switch sortMode {
+        case .firstName:
+            return statisticsManager.players.sorted { $0.firstName.localizedCaseInsensitiveCompare($1.firstName) == .orderedAscending }
+        case .lastName:
+            return statisticsManager.players.sorted { $0.lastName.localizedCaseInsensitiveCompare($1.lastName) == .orderedAscending }
+        case .score:
+            return statisticsManager.players.sorted { $0.score > $1.score }
+        case .timeTaken:
+            return statisticsManager.players.sorted { ($0.timeTaken ?? .greatestFiniteMagnitude) < ($1.timeTaken ?? .greatestFiniteMagnitude) }
+        }
+    }
+    
     var body: some View {
         VStack(spacing: 16) {
             AdminPageHeader(
@@ -16,8 +33,22 @@ struct PlayersView: View {
             .padding(.top, 16)
             .padding(.bottom, 18)
             
+            HStack {
+                Picker("Sort by", selection: $sortMode) {
+                    Text("First Name").tag(SortMode.firstName)
+                    Text("Last Name").tag(SortMode.lastName)
+                    Text("Score").tag(SortMode.score)
+                    Text("Time").tag(SortMode.timeTaken)
+                }
+                .pickerStyle(.segmented)
+                
+                EditButton()
+                    .padding(.leading)
+            }
+            .padding(.horizontal)
+            
             List {
-                ForEach(statisticsManager.players) { player in
+                ForEach(sortedPlayers) { player in
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("\(player.firstName) \(player.lastName)")
@@ -53,16 +84,16 @@ struct PlayersView: View {
                         }
                         .buttonStyle(.plain)
                         .padding(.leading, 8)
-                        Button(role: .destructive) {
-                            statisticsManager.removePlayer(player)
-                        } label: {
-                            Image(systemName: "trash")
-                        }
-                        .buttonStyle(.plain)
+                    }
+                }
+                .onDelete { indices in
+                    for index in indices {
+                        statisticsManager.removePlayer(sortedPlayers[index])
                     }
                 }
             }
             .listStyle(.insetGrouped)
+            .environment(\.editMode, Binding(get: { isEditing ? .active : .inactive }, set: { isEditing = $0 == .active }))
         }
         .sheet(isPresented: $showEditSheet) {
             if let player = selectedPlayer {
