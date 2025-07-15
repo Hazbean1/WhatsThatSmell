@@ -43,7 +43,7 @@ struct HomeView: View {
     @State private var biometricTimeoutTimer: Timer? = nil
     private let biometricTimeoutInterval: TimeInterval = 12.0
 
-    private let correctPIN = "1234"
+    @State private var adminPIN: String = "1234"
     
     // MARK: - New inactivity and auto-animation timers
     
@@ -374,6 +374,8 @@ struct HomeView: View {
                 withAnimation(Animation.linear(duration: 10).repeatForever(autoreverses: false)) {
                     logoRotation = .degrees(360)
                 }
+                // Load admin PIN from UserDefaults
+                adminPIN = UserDefaults.standard.string(forKey: "adminPIN") ?? "1234"
                 // Start inactivity timer on appear
                 resetInactivityTimer()
             }
@@ -401,7 +403,7 @@ struct HomeView: View {
                 enteredPIN.removeLast()
             }
         case "OK":
-            if enteredPIN == correctPIN {
+            if enteredPIN == adminPIN {
                 withAnimation {
                     gameManager.currentView = CurrentView.admin
                     showPINOverlay = false
@@ -422,7 +424,7 @@ struct HomeView: View {
             if enteredPIN.count < 4 {
                 enteredPIN.append(key)
                 if enteredPIN.count == 4 {
-                    if enteredPIN == correctPIN {
+                    if enteredPIN == adminPIN {
                         withAnimation {
                             gameManager.currentView = CurrentView.admin
                             showPINOverlay = false

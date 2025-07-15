@@ -3,17 +3,18 @@ import SwiftUI
 struct OptionsView: View {
     @Binding var timerEnabled: Bool
     @Binding var timerDuration: Double
-    @Binding var adminPIN: String
     @Binding var branding: Branding
     @EnvironmentObject var gameManager: GameManager
 
     @State private var timerMinutes: Int
     @State private var timerSeconds: Int
 
+    @State private var showChangePINModal = false
+    @State private var adminPIN: String = ""
+
     init(timerEnabled: Binding<Bool>, timerDuration: Binding<Double>, adminPIN: Binding<String>, branding: Binding<Branding>) {
         self._timerEnabled = timerEnabled
         self._timerDuration = timerDuration
-        self._adminPIN = adminPIN
         self._branding = branding
 
         let totalSeconds = Int(timerDuration.wrappedValue)
@@ -132,16 +133,20 @@ struct OptionsView: View {
                     }
                     .padding(.bottom, 12)
 
-                    HStack {
-                        Text("Admin PIN")
-                        SecureField("PIN", text: $adminPIN)
-                            .frame(width: 80)
+                    Button("Change Admin PIN") {
+                        showChangePINModal = true
                     }
+                    .buttonStyle(.borderedProminent)
+                    .padding(.vertical, 8)
+
                     BrandingPicker(branding: $branding)
                 }
                 .padding()
             }
             .padding(.horizontal)
+        }
+        .onAppear {
+            loadAdminPIN()
         }
         .onChange(of: timerDuration) { newValue in
             let totalSeconds = Int(newValue)
@@ -152,6 +157,169 @@ struct OptionsView: View {
                 timerSeconds = totalSeconds % 60
             }
         }
+        .sheet(isPresented: $showChangePINModal, onDismiss: { resetPINModalState() }) {
+            ChangePINModal(existingPIN: adminPIN) { newPIN in
+                saveAdminPIN(newPIN)
+            }
+        }
+    }
+
+    private func loadAdminPIN() {
+        adminPIN = UserDefaults.standard.string(forKey: "adminPIN") ?? "1234"
+    }
+    private func saveAdminPIN(_ pin: String) {
+        UserDefaults.standard.set(pin, forKey: "adminPIN")
+        adminPIN = pin
     }
 }
 
+private struct ChangePINModal: View {
+    let existingPIN: String
+    let onComplete: (String) -> Void
+    @Environment(\.dismiss) var dismiss
+
+    @State private var stage: Stage = .verifyOldPIN
+    @State private var oldPIN: String = ""
+    @State private var newPIN: String = ""
+    @State private var confirmPIN: String = ""
+    @State private var error: String? = nil
+    @State private var success = false
+
+    enum Stage { case verifyOldPIN, enterNewPIN, confirmNewPIN, success }
+
+    var body: some View {
+        VStack(spacing: 32) {
+            Text(titleText)
+                .font(.title2.bold())
+            if let error { Text(error).foregroundColor(.red) }
+            PinEntryView(pin: stage == .verifyOldPIN ? $oldPIN : (stage == .enterNewPIN ? $newPIN : $confirmPIN))
+                .padding(.bottom, 8)
+            NumberPadView { digit in handleInput(digit) }
+                .padding(.bottom, 12)
+            if stage == .success {
+                Image(systemName: "checkmark.seal.fill").font(.largeTitle).foregroundColor(.green)
+                Text("PIN changed successfully!")
+                Button("Done") { dismiss() }
+                    .padding(.top, 16)
+            } else {
+                Button("Cancel") { dismiss() }.foregroundColor(.secondary)
+            }
+        }
+        .padding(32)
+        .frame(maxWidth: 340)
+    }
+
+    private var titleText: String {
+        switch stage {
+        case .verifyOldPIN: return "Enter Current PIN"
+        case .enterNewPIN: return "Enter New PIN"
+        case .confirmNewPIN: return "Re-enter New PIN"
+        case .success: return "Success"
+        }
+    }
+
+    private func handleInput(_ input: String) {
+        error = nil
+        switch stage {
+        case .verifyOldPIN:
+            if input == "back" {
+                if !oldPIN.isEmpty {
+                    oldPIN.removeLast()
+                }
+                return
+            }
+            if oldPIN.count < 4 { oldPIN.append(input) }
+            if oldPIN.count == 4 {
+                if oldPIN == existingPIN {
+                    stage = .enterNewPIN
+                    oldPIN = ""
+                } else {
+                    error = "Incorrect current PIN."
+                    oldPIN = ""
+                }
+            }
+        case .enterNewPIN:
+            if input == "back" {
+                if !newPIN.isEmpty {
+                    newPIN.removeLast()
+                }
+                return
+            }
+            if newPIN.count < 4 { newPIN.append(input) }
+            if newPIN.count == 4 {
+                stage = .confirmNewPIN
+            }
+        case .confirmNewPIN:
+            if input == "back" {
+                if !confirmPIN.isEmpty {
+                    confirmPIN.removeLast()
+                }
+                return
+            }
+            if confirmPIN.count < 4 { confirmPIN.append(input) }
+            if confirmPIN.count == 4 {
+                if confirmPIN == newPIN {
+                    stage = .success
+                    onComplete(newPIN)
+                } else {
+                    error = "PINs do not match. Try again."
+                    newPIN = ""
+                    confirmPIN = ""
+                    stage = .enterNewPIN
+                }
+            }
+        case .success: break
+        }
+    }
+}
+
+private struct PinEntryView: View {
+    @Binding var pin: String
+    var body: some View {
+        HStack(spacing: 18) {
+            ForEach(0..<4) { i in
+                Circle()
+                    .stroke(Color.gray.opacity(0.6), lineWidth: 2)
+                    .background(Circle().fill(i < pin.count ? Color.primary : Color.clear))
+                    .frame(width: 22, height: 22)
+            }
+        }
+    }
+}
+
+private struct NumberPadView: View {
+    let onTap: (String) -> Void
+    let digits = [
+        ["1","2","3"],
+        ["4","5","6"],
+        ["7","8","9"],
+        ["","0","←"]
+    ]
+    var body: some View {
+        VStack(spacing: 12) {
+            ForEach(0..<4) { row in
+                HStack(spacing: 16) {
+                    ForEach(0..<3) { col in
+                        let label = digits[row][col]
+                        Button(action: {
+                            if label == "←" {
+                                onTap("back")
+                            } else if !label.isEmpty {
+                                onTap(label)
+                            }
+                        }) {
+                            ZStack {
+                                Circle().fill(Color(UIColor.systemGray6)).frame(width: 50, height: 50)
+                                if label == "←" { Image(systemName: "delete.left.fill").font(.title2).foregroundColor(.secondary) }
+                                else { Text(label).font(.title) }
+                            }
+                        }
+                        .disabled(label.isEmpty)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private func resetPINModalState() {}
