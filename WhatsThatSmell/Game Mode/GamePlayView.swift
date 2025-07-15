@@ -230,6 +230,7 @@ struct GamePlayView: View {
     @State private var timerRunning: Bool = false
     @State private var angle: Double = 0
     @State private var timer: Timer? = nil
+    @State private var countdownTimer: Timer? = nil
     
     @State private var recentRideLogoIDs: [UUID] = []
     @State private var nextGradientColorSlot: Int = 0
@@ -559,12 +560,30 @@ struct GamePlayView: View {
                 recentRideLogoIDs = Array(shuffledRideLogos.prefix(3).map { $0.id })
                 nextGradientColorSlot = 0
             }
+            // Background animation timer (12 FPS)
             timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 12.0, repeats: true) { (_: Timer) in
                 DispatchQueue.main.async {
                     let rotationPeriod: Double = gameManager.timerEnabled ? Double(gameManager.timerDuration) : 60.0
                     angle += (2 * .pi) / (rotationPeriod * 12) // rotationPeriod seconds for full turn at 12 FPS
                     if angle > 2 * .pi {
                         angle -= 2 * .pi
+                    }
+                }
+            }
+            // Start countdown timer if timerEnabled
+            timerRunning = gameManager.timerEnabled
+            if gameManager.timerEnabled {
+                countdownTimer?.invalidate()
+                countdownTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
+                    DispatchQueue.main.async {
+                        if timerValue > 0 && timerRunning {
+                            timerValue -= 1
+                        }
+                        if timerValue <= 0 {
+                            timerRunning = false
+                            countdownTimer?.invalidate()
+                            countdownTimer = nil
+                        }
                     }
                 }
             }
@@ -578,6 +597,8 @@ struct GamePlayView: View {
         .onDisappear {
             timer?.invalidate()
             timer = nil
+            countdownTimer?.invalidate()
+            countdownTimer = nil
         }
         // Remove the sheet for GameResultSummaryView as per instructions
         /*
