@@ -23,80 +23,87 @@ struct PlayersView: View {
     }
     
     var body: some View {
-        VStack(spacing: 16) {
+        ScrollView(.vertical) {
             VStack(spacing: 16) {
-                AdminPageHeader(
-                    icon: "person.3",
-                    title: "Players",
-                    description: "View and manage game players. Sort, edit, or review scores."
-                )
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.bottom, 18)
-                
-                HStack {
-                    Picker("Sort by", selection: $sortMode) {
-                        Text("First Name").tag(SortMode.firstName)
-                        Text("Last Name").tag(SortMode.lastName)
-                        Text("Score").tag(SortMode.score)
-                        Text("Time").tag(SortMode.timeTaken)
-                    }
-                    .pickerStyle(.segmented)
+                VStack(alignment: .leading, spacing: 8) {
+                    AdminPageHeader(
+                        icon: "person.3",
+                        title: "Players",
+                        description: "View and manage game players. Sort, edit, or review scores."
+                    )
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     
-                    EditButton()
-                        .padding(.leading)
-                }
-                .padding(.horizontal)
-            }
-            
-            List {
-                ForEach(sortedPlayers) { player in
                     HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("\(player.firstName) \(player.lastName)")
-                                .font(.headline)
-                            if let time = player.timeTaken {
-                                Text("Time: \(String(format: "%.1f", time))s")
-                                    .font(.subheadline)
-                                    .foregroundColor(.secondary)
-                            }
-                            if !player.correctAnswers.isEmpty || !player.incorrectAnswers.isEmpty {
-                                HStack(spacing: 6) {
-                                    if !player.correctAnswers.isEmpty {
-                                        Text("Correct: \(player.correctAnswers.count)")
-                                            .font(.caption2)
-                                            .foregroundColor(.green)
-                                    }
-                                    if !player.incorrectAnswers.isEmpty {
-                                        Text("Incorrect: \(player.incorrectAnswers.count)")
-                                            .font(.caption2)
-                                            .foregroundColor(.red)
+                        Picker("Sort by", selection: $sortMode) {
+                            Text("First Name").tag(SortMode.firstName)
+                            Text("Last Name").tag(SortMode.lastName)
+                            Text("Score").tag(SortMode.score)
+                            Text("Time").tag(SortMode.timeTaken)
+                        }
+                        .pickerStyle(.segmented)
+                        
+                        EditButton()
+                            .padding(.leading)
+                    }
+                }
+                .padding(.top, 16)
+                .padding(.bottom, 18)
+                .padding(.horizontal)
+                
+                VStack(spacing: 12) {
+                    ForEach(sortedPlayers) { player in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("\(player.firstName) \(player.lastName)")
+                                    .font(.headline)
+                                if let time = player.timeTaken {
+                                    Text("Time: \(String(format: "%.1f", time))s")
+                                        .font(.subheadline)
+                                        .foregroundColor(.secondary)
+                                }
+                                if !player.correctAnswers.isEmpty || !player.incorrectAnswers.isEmpty {
+                                    HStack(spacing: 6) {
+                                        if !player.correctAnswers.isEmpty {
+                                            Text("Correct: \(player.correctAnswers.count)")
+                                                .font(.caption2)
+                                                .foregroundColor(.green)
+                                        }
+                                        if !player.incorrectAnswers.isEmpty {
+                                            Text("Incorrect: \(player.incorrectAnswers.count)")
+                                                .font(.caption2)
+                                                .foregroundColor(.red)
+                                        }
                                     }
                                 }
                             }
+                            Spacer()
+                            Text("Score: \(player.score)")
+                                .font(.title3.bold())
+                            Button(action: {
+                                selectedPlayer = player
+                                showEditSheet = true
+                            }) {
+                                Image(systemName: "pencil")
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.leading, 8)
+                            
+                            if isEditing {
+                                Button(action: {
+                                    statisticsManager.removePlayer(player)
+                                }) {
+                                    Image(systemName: "trash")
+                                        .foregroundColor(.red)
+                                }
+                                .buttonStyle(.plain)
+                                .padding(.leading, 8)
+                            }
                         }
-                        Spacer()
-                        Text("Score: \(player.score)")
-                            .font(.title3.bold())
-                        Button(action: {
-                            selectedPlayer = player
-                            showEditSheet = true
-                        }) {
-                            Image(systemName: "pencil")
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.leading, 8)
-                    }
-                }
-                .onDelete { indices in
-                    for index in indices {
-                        statisticsManager.removePlayer(sortedPlayers[index])
+                        .padding(.horizontal)
                     }
                 }
             }
-            .listStyle(.insetGrouped)
-            .environment(\.editMode, Binding(get: { isEditing ? .active : .inactive }, set: { isEditing = $0 == .active }))
         }
-        .padding()
         .sheet(isPresented: $showEditSheet) {
             if let player = selectedPlayer {
                 PlayerEditSheet(player: player, onSave: { updated in
