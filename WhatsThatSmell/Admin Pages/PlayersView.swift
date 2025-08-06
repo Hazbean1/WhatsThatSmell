@@ -24,14 +24,16 @@ struct PlayersView: View {
     
     var body: some View {
         ScrollView(.vertical) {
-            VStack(spacing: 16) {
-                VStack(alignment: .leading, spacing: 8) {
+            VStack {
+                VStack {
                     AdminPageHeader(
                         icon: "person.3",
                         title: "Players",
                         description: "View and manage game players. Sort, edit, or review scores."
                     )
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    
+                    .padding(.bottom, 18)
                     
                     HStack {
                         Picker("Sort by", selection: $sortMode) {
@@ -42,8 +44,6 @@ struct PlayersView: View {
                         }
                         .pickerStyle(.segmented)
                         
-                        EditButton()
-                            .padding(.leading)
                     }
                 }
                 .padding(.top, 16)

@@ -24,8 +24,8 @@ struct OptionsView: View {
 
     var body: some View {
         ScrollView(.vertical) {
-            VStack {
-                VStack {
+            VStack(spacing: 16) {
+                VStack(alignment: .leading, spacing: 8){
                     AdminPageHeader(
                         icon: "gearshape",
                         title: "Options",
