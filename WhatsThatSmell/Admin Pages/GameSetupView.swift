@@ -686,6 +686,9 @@ private struct RideLogosSection: View {
     @State private var addRideDetent: PresentationDetent = .large
     @State private var editRideDetent: PresentationDetent = .large
 
+    // New: popover control for image row “Add custom”
+    @State private var showAddCustomPopoverRow: Bool = false
+
     var body: some View {
         VStack(alignment: .leading) {
             Text("Ride & Attractions")
@@ -866,7 +869,9 @@ private struct RideLogosSection: View {
         @State private var showPhotoPicker: Bool = false
         @State private var showFileImporter: Bool = false
         @State private var showImagePickerRow: Bool = false
-        @State private var showAddCustomDialog: Bool = false
+
+        // Previously confirmationDialog; now popover anchored to the button
+        @State private var showAddCustomPopover: Bool = false
 
         @State private var showingDeleteConfirmation: Bool = false
 
@@ -950,8 +955,9 @@ private struct RideLogosSection: View {
                                             }
                                             .buttonStyle(.plain)
                                         }
+                                        // Add custom button with an anchored popover
                                         Button(action: {
-                                            showAddCustomDialog = true
+                                            showAddCustomPopover = true
                                         }) {
                                             VStack {
                                                 Image(systemName: "plus")
@@ -965,6 +971,23 @@ private struct RideLogosSection: View {
                                             .clipShape(RoundedRectangle(cornerRadius: 8))
                                         }
                                         .buttonStyle(.plain)
+                                        .popover(isPresented: $showAddCustomPopover, attachmentAnchor: .rect(.bounds), arrowEdge: .top) {
+                                            VStack(spacing: 8) {
+                                                Button("Upload Photo") {
+                                                    showAddCustomPopover = false
+                                                    photoPickerItem = nil
+                                                    showPhotoPicker = true
+                                                }
+                                                .buttonStyle(.bordered)
+                                                Button("Upload File") {
+                                                    showAddCustomPopover = false
+                                                    showFileImporter = true
+                                                }
+                                                .buttonStyle(.bordered)
+                                            }
+                                            .padding(10)
+                                            .frame(minWidth: 180)
+                                        }
                                     }
                                     .padding(.vertical, 8)
                                     .padding(.horizontal, 2)
@@ -1062,13 +1085,9 @@ private struct RideLogosSection: View {
                         showFileImporter = false
                     }
                 }
-                .confirmationDialog("Add Custom Logo", isPresented: $showAddCustomDialog) {
-                    Button("Upload Photo") {
-                        photoPickerItem = nil
-                        showPhotoPicker = true
-                    }
-                    Button("Upload File") {
-                        showFileImporter = true
+                .confirmationDialog("Delete ride?", isPresented: $showingDeleteConfirmation, titleVisibility: .visible) {
+                    Button("Delete", role: .destructive) {
+                        onDelete()
                     }
                     Button("Cancel", role: .cancel) { }
                 }
@@ -1121,7 +1140,8 @@ struct AddRideSheet: View {
     @State private var selectedAsset: String = ""
     @State private var customImageData: Data? = nil
     @State private var photoPickerItem: PhotosPickerItem? = nil
-    @State private var showAddCustomDialog: Bool = false
+    // Previously confirmationDialog; now popover anchored to the button
+    @State private var showAddCustomPopover: Bool = false
     @State private var showPhotoPicker: Bool = false
     @State private var showFileImporter: Bool = false
     @State private var showImagePickerRow: Bool = true  // Changed: true by default
@@ -1209,7 +1229,10 @@ struct AddRideSheet: View {
                                         }
                                         .buttonStyle(.plain)
                                     }
-                                    Button(action: { showAddCustomDialog = true }) {
+                                    // Add custom button with an anchored popover
+                                    Button(action: {
+                                        showAddCustomPopover = true
+                                    }) {
                                         VStack {
                                             Image(systemName: "plus")
                                                 .font(.largeTitle)
@@ -1222,6 +1245,23 @@ struct AddRideSheet: View {
                                         .clipShape(RoundedRectangle(cornerRadius: 8))
                                     }
                                     .buttonStyle(.plain)
+                                    .popover(isPresented: $showAddCustomPopover, attachmentAnchor: .rect(.bounds), arrowEdge: .top) {
+                                        VStack(spacing: 8) {
+                                            Button("Upload Photo") {
+                                                showAddCustomPopover = false
+                                                photoPickerItem = nil
+                                                showPhotoPicker = true
+                                            }
+                                            .buttonStyle(.bordered)
+                                            Button("Upload File") {
+                                                showAddCustomPopover = false
+                                                showFileImporter = true
+                                            }
+                                            .buttonStyle(.bordered)
+                                        }
+                                        .padding(10)
+                                        .frame(minWidth: 180)
+                                    }
                                 }
                                 .padding(.vertical, 8)
                                 .padding(.horizontal, 2)
@@ -1262,7 +1302,7 @@ struct AddRideSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {
                         isPresented = false
-                        showAddCustomDialog = false
+                        showAddCustomPopover = false
                         showPhotoPicker = false
                         showFileImporter = false
                         photoPickerItem = nil
@@ -1278,7 +1318,7 @@ struct AddRideSheet: View {
                             customImageData
                         )
                         isPresented = false
-                        showAddCustomDialog = false
+                        showAddCustomPopover = false
                         showPhotoPicker = false
                         showFileImporter = false
                         photoPickerItem = nil
@@ -1318,16 +1358,6 @@ struct AddRideSheet: View {
                     print("File import failed: \(error.localizedDescription)")
                     showFileImporter = false
                 }
-            }
-            .confirmationDialog("Add Custom Logo", isPresented: $showAddCustomDialog) {
-                Button("Upload Photo") {
-                    photoPickerItem = nil
-                    showPhotoPicker = true
-                }
-                Button("Upload File") {
-                    showFileImporter = true
-                }
-                Button("Cancel", role: .cancel) { }
             }
         }
     }

@@ -6,6 +6,7 @@ struct AdminPageHeader<TrailingActions: View>: View {
     let description: String
     let linkText: String?
     let linkURL: URL?
+    let bottomPadding: CGFloat
     @ViewBuilder var trailingActions: TrailingActions
 
     init(
@@ -14,6 +15,7 @@ struct AdminPageHeader<TrailingActions: View>: View {
         description: String,
         linkText: String? = nil,
         linkURL: URL? = nil,
+        bottomPadding: CGFloat = 18,
         @ViewBuilder trailingActions: () -> TrailingActions = { EmptyView() }
     ) {
         self.icon = icon
@@ -21,6 +23,7 @@ struct AdminPageHeader<TrailingActions: View>: View {
         self.description = description
         self.linkText = linkText
         self.linkURL = linkURL
+        self.bottomPadding = bottomPadding
         self.trailingActions = trailingActions()
     }
 
@@ -57,15 +60,19 @@ struct AdminPageHeader<TrailingActions: View>: View {
             trailingActions
                 .alignmentGuide(.top) { d in d[.top] }
         }
-        .frame(maxWidth: .infinity, alignment: .top)
-        .padding(.vertical, 10)     // Reduced vertical padding
-        .padding(.horizontal, 12)   // Slightly tighter horizontal padding
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        // Establish consistent outer gaps for all pages:
+        .padding(.vertical, 10)     // Vertical padding inside the rounded background
+        .padding(.horizontal, 12)   // Horizontal padding inside the rounded background
         .background(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(.ultraThinMaterial)
         )
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .padding(.horizontal)
+        // Single source of truth for outer placement relative to the page:
+        .padding(.horizontal)       // same horizontal page margin everywhere
+        .padding(.top, 16)          // same top gap everywhere
+        .padding(.bottom, bottomPadding) // configurable bottom gap (default 18)
         .shadow(radius: 3)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title). \(description)")
@@ -97,6 +104,5 @@ struct AdminPageHeader<TrailingActions: View>: View {
             .padding(.top, 4)
         }
     }
-    .padding()
 }
 #endif

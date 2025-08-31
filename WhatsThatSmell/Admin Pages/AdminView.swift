@@ -43,51 +43,114 @@ struct AdminView: View {
     }
 
     private var sidebarList: some View {
-        GeometryReader { _ in
+        // Sidebar with a scrollable list of sections and a fixed bottom Exit button
+        VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(AdminSection.allCases) { section in
                         sidebarButton(for: section, compact: isSidebarCompact)
                     }
-                    Spacer()
                 }
                 .padding(.vertical, 16)
                 .padding(.horizontal, 6)
             }
+
+            // Fixed bottom Exit button (no grey background)
+            Button {
+                onExit?()
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 20, weight: .semibold))
+                    Text("Exit")
+                        .font(.system(size: 17, weight: .semibold))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 12)
+                .padding(.horizontal, 14)
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 6)
+            .padding(.bottom, 10)
+            .accessibilityLabel("Exit Admin Portal")
         }
     }
 
     var body: some View {
         NavigationSplitView {
-            ZStack { sidebarList }
-                .background(.ultraThinMaterial)
-                .cornerRadius(24)
-                .padding(8)
-                .navigationTitle("Admin Portal")
-                .toolbar {
-                    ToolbarItem(placement: .navigationBarLeading) {
-                        Button(action: { showLogoPicker.toggle() }) {
-                            Group {
-                                if branding == .attractionSource {
+            ZStack {
+                sidebarList
+            }
+            .background(.ultraThinMaterial)
+            .cornerRadius(24)
+            .padding(8)
+            .navigationTitle("Admin Portal")
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    // Logo button that triggers a popover from the logo itself
+                    Button(action: { showLogoPicker.toggle() }) {
+                        Group {
+                            if branding == .attractionSource {
+                                Image("attractionsource-icon-red")
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fit)
+                                    .frame(height: 40)
+                            } else {
+                                Image("towerstimes-icon-white")
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fit)
+                                    .frame(height: 40)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .popover(isPresented: $showLogoPicker, attachmentAnchor: .rect(.bounds), arrowEdge: .top) {
+                        // Image-only branding chooser
+                        VStack(spacing: 12) {
+                            HStack(spacing: 16) {
+                                // Attraction Source
+                                Button {
+                                    branding = .attractionSource
+                                    showLogoPicker = false
+                                } label: {
                                     Image("attractionsource-icon-red")
                                         .resizable()
                                         .aspectRatio(contentMode: .fit)
-                                        .frame(height: 40)
-                                } else {
+                                        .frame(width: 72, height: 72)
+                                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                .stroke(branding == .attractionSource ? Color.accentColor : .clear, lineWidth: 3)
+                                        )
+                                }
+                                .buttonStyle(.plain)
+                                // TowersTimes
+                                Button {
+                                    branding = .towerstimes
+                                    showLogoPicker = false
+                                } label: {
                                     Image("towerstimes-icon-white")
                                         .resizable()
                                         .aspectRatio(contentMode: .fit)
-                                        .frame(height: 40)
+                                        .frame(width: 72, height: 72)
+                                        .background(Color.black.opacity(0.06)) // optional subtle contrast for white asset
+                                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                .stroke(branding == .towerstimes ? Color.accentColor : .clear, lineWidth: 3)
+                                        )
                                 }
+                                .buttonStyle(.plain)
                             }
+                            .padding(12)
                         }
-                        .buttonStyle(.plain)
-                        .sheet(isPresented: $showLogoPicker) {
-                            BrandingPicker(branding: $branding)
-                        }
-                        .accessibilityLabel("Switch Branding")
+                        .padding(.vertical, 6)
+                        .padding(.horizontal, 8)
+                        .frame(minWidth: 180)
                     }
+                    .accessibilityLabel("Switch Branding")
                 }
+            }
         } detail: {
             VStack(spacing: 0) {
                 Group {
@@ -121,10 +184,10 @@ struct AdminView: View {
                     // Contextual area: for Game Setup show a single Save button; other sections keep a menu
                     contextualControls
                     Spacer()
-                    Button("Exit") { onExit?() }
-                        .font(.headline)
-                        .padding()
+                    // Exit button removed from here; lives in the sidebar
                 }
+                .padding(.trailing, 12)
+                .padding(.vertical, 8)
             }
         }
     }
@@ -148,38 +211,53 @@ struct AdminView: View {
     }
 
     private var toolbarTitleMenu: some View {
-        Menu {
+        Group {
             switch selection {
             case .gameSetup:
                 EmptyView()
             case .players:
-                // Removed per request: no Actions menu for Players
+                // Do not render any menu or button for Players; this removes the grey blob.
                 EmptyView()
             case .winners:
-                Button("Clear Winners") { /* WinnersView manages its own state */ }
+                Menu {
+                    Button("Clear Winners") { /* WinnersView manages its own state */ }
+                } label: {
+                    Label("Actions", systemImage: "ellipsis.circle")
+                }
+                .buttonStyle(.bordered)
+                .padding(.leading, 12)
             case .statistics:
-                Button("Refresh") { /* no-op for now */ }
+                Menu {
+                    Button("Refresh") { /* no-op for now */ }
+                } label: {
+                    Label("Actions", systemImage: "ellipsis.circle")
+                }
+                .buttonStyle(.bordered)
+                .padding(.leading, 12)
             case .data:
-                Button("Save Setup") { gameManager.saveGameSetup() }
-                    .keyboardShortcut("s", modifiers: [.command])
-                Button("Import") { /* open importer via DataView UI */ }
-                    .keyboardShortcut("i", modifiers: [.command])
-                Button("Export") { /* open exporter via DataView UI */ }
-                    .keyboardShortcut("e", modifiers: [.command, .shift])
+                Menu {
+                    Button("Save Setup") { gameManager.saveGameSetup() }
+                        .keyboardShortcut("s", modifiers: [.command])
+                    Button("Import") { /* open importer via DataView UI */ }
+                        .keyboardShortcut("i", modifiers: [.command])
+                    Button("Export") { /* open exporter via DataView UI */ }
+                        .keyboardShortcut("e", modifiers: [.command, .shift])
+                } label: {
+                    Label("Actions", systemImage: "ellipsis.circle")
+                }
+                .buttonStyle(.bordered)
+                .padding(.leading, 12)
             case .options:
-                Button("Toggle Timer") { gameManager.timerEnabled.toggle() }
-                    .keyboardShortcut("t", modifiers: [.command])
-            }
-        } label: {
-            // Hide the button entirely when selection is .players
-            if selection == .players {
-                EmptyView()
-            } else {
-                Label("Actions", systemImage: "ellipsis.circle")
+                Menu {
+                    Button("Toggle Timer") { gameManager.timerEnabled.toggle() }
+                        .keyboardShortcut("t", modifiers: [.command])
+                } label: {
+                    Label("Actions", systemImage: "ellipsis.circle")
+                }
+                .buttonStyle(.bordered)
+                .padding(.leading, 12)
             }
         }
-        .buttonStyle(.bordered)
-        .padding(.leading, selection == .players ? 0 : 12)
     }
 
     private func sidebarButton(for section: AdminSection, compact: Bool) -> some View {

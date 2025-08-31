@@ -137,15 +137,15 @@ struct PlayersView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // Header spacing is controlled inside AdminPageHeader (top/side), bottom gap via bottomPadding
             AdminPageHeader(
                 icon: "person.3",
                 title: "Players",
                 description: "View and manage game players. Sort, edit, or review scores."
             )
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.bottom, 12)
 
-            // Search field
+            // Search field and filters stack
             VStack(spacing: 10) {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").foregroundColor(.secondary)
@@ -245,6 +245,9 @@ struct PlayersView: View {
                         }
                     }
                 }
+                .listStyle(.insetGrouped)
+                .scrollContentBackground(.hidden) // remove grey list background
+                .background(Color.clear)          // ensure transparency
                 .environment(\.editMode, .constant(isEditing ? .active : .inactive))
                 .toolbar {
                     bottomToolbar
@@ -264,6 +267,9 @@ struct PlayersView: View {
                         }
                     }
                 }
+                .listStyle(.plain)                 // plain style blends better
+                .scrollContentBackground(.hidden)  // remove grey list background
+                .background(Color.clear)           // ensure transparency
                 .environment(\.editMode, .constant(isEditing ? .active : .inactive))
                 .toolbar {
                     bottomToolbar
