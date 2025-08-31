@@ -1,6 +1,17 @@
 import SwiftUI
 import Combine
 import Foundation
+import UniformTypeIdentifiers
+
+// MARK: - Typed drag & drop payload
+
+struct RideCardPayload: Codable, Transferable {
+    let id: UUID
+
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: UTType(exportedAs: "com.whats-that-smell.ride-card-id"))
+    }
+}
 
 private struct ScentBoxesRowView: View {
     let fixedHeight: CGFloat
@@ -32,8 +43,11 @@ private struct ScentBoxesRowView: View {
                                 .onTapGesture {
                                     handleBoxTap(box: box)
                                 }
-                                .onDrop(of: ["public.text"], isTargeted: nil) { providers in
-                                    handleBoxDrop(providers: providers, box: box)
+                                // Typed drop destination for RideCardPayload
+                                .dropDestination(for: RideCardPayload.self) { items, _ in
+                                    guard let payload = items.first else { return false }
+                                    handleBoxDrop(payload: payload, box: box)
+                                    return true
                                 }
                             if let assignedCardID = cardAssignments[box.id], let assignedLogo = gameManager.rideLogos.first(where: { $0.id == assignedCardID }) {
                                 RideLogoCard(logo: assignedLogo, height: fixedHeight, width: fixedWidth, cornerRadius: cardCornerRadius)
@@ -45,7 +59,8 @@ private struct ScentBoxesRowView: View {
                                     .onTapGesture(count: 2) {
                                         handleCardUnassign(boxID: box.id, assignedCardID: assignedCardID)
                                     }
-                                    .draggable(assignedCardID.uuidString) {
+                                    // Typed draggable payload
+                                    .draggable(RideCardPayload(id: assignedCardID)) {
                                         RideLogoCard(logo: assignedLogo, height: fixedHeight, width: fixedWidth, cornerRadius: cardCornerRadius)
                                     }
                             }
@@ -86,27 +101,18 @@ private struct ScentBoxesRowView: View {
             }
         }
     }
-    private func handleBoxDrop(providers: [NSItemProvider], box: ScentBox) -> Bool {
-        if let first = providers.first {
-            _ = first.loadObject(ofClass: String.self) { (string: String?, error: Error?) in
-                if let idString = string, let uuid = UUID(uuidString: idString) {
-                    DispatchQueue.main.async {
-                        withAnimation(.easeInOut(duration: 0.25)) {
-                            if !(cardAssignments.values.contains(uuid)) {
-                                moveHistory.append(GamePlayView.MoveRecord(previousAssignments: cardAssignments, description: "Assign card to box via drop"))
-                                cardAssignments[box.id] = uuid
-                                selectedCardID = nil
-                                selectedBoxID = nil
-                                canUndo = true
-                                canReset = !cardAssignments.isEmpty
-                            }
-                        }
-                    }
-                }
+    private func handleBoxDrop(payload: RideCardPayload, box: ScentBox) {
+        let uuid = payload.id
+        withAnimation(.easeInOut(duration: 0.25)) {
+            if !(cardAssignments.values.contains(uuid)) {
+                moveHistory.append(GamePlayView.MoveRecord(previousAssignments: cardAssignments, description: "Assign card to box via drop"))
+                cardAssignments[box.id] = uuid
+                selectedCardID = nil
+                selectedBoxID = nil
+                canUndo = true
+                canReset = !cardAssignments.isEmpty
             }
-            return true
         }
-        return false
     }
     private func handleCardUnassign(boxID: UUID, assignedCardID: UUID) {
         withAnimation(.easeInOut(duration: 0.25)) {
@@ -117,12 +123,6 @@ private struct ScentBoxesRowView: View {
             canReset = !cardAssignments.isEmpty
         }
     }
-}
-
-@available(*, deprecated, message: "Use ScentBoxesRowView instead")
-private func scentBoxesRowView(fixedHeight: CGFloat, fixedWidth: CGFloat, cardCornerRadius: CGFloat, scentCardLabelHeightScaled: CGFloat) -> some View {
-    // Placeholder deprecated forwarding function.
-    EmptyView()
 }
 
 private struct RideLogoDeckView: View {
@@ -147,7 +147,6 @@ private struct RideLogoDeckView: View {
         if unassignedLogos.count <= cardsPerRow {
             let cardCount: CGFloat = CGFloat(unassignedLogos.count)
             let neededSpacingWidth: CGFloat = max(cardCount - 1, 0) * spacing
-            // Removed unused variable maxCardsInRow here
             let cardWidth = min(fixedWidth, (availableWidth - neededSpacingWidth - horizontalPadding) / cardCount)
             let cardHeight = fixedHeight
             
@@ -177,17 +176,14 @@ private struct RideLogoDeckView: View {
             let row1Unassigned = unassignedLogos.prefix(splitIndexUnassigned)
             let row2Unassigned = unassignedLogos.suffix(unassignedLogos.count - splitIndexUnassigned)
             
-            // Calculate horizontal card width and vertical card height to fit within availableWidth and availableHeight
-            // Removed unused line: let maxCardsInRow = CGFloat(cardsPerRow)
             let maxRow1Cards = CGFloat(row1Unassigned.count)
             let maxRow2Cards = CGFloat(row2Unassigned.count)
-            
-            // Horizontal card width based on the widest row (row with max cards)
             let maxCardsInAnyRow = max(maxRow1Cards, maxRow2Cards)
+            let spacing: CGFloat = fixedWidth < 130 ? 10 : 18
             let totalSpacingWidth = spacing * (maxCardsInAnyRow - 1)
+            let horizontalPadding: CGFloat = 48
             let cardWidth = min(fixedWidth, (availableWidth - totalSpacingWidth - horizontalPadding) / maxCardsInAnyRow)
             
-            // Vertical card height calculation: Two rows + spacing + labels must fit in availableHeight
             let totalVerticalSpacing: CGFloat = 18
             let labelHeightRow1: CGFloat = row1HasLabel ? cardLabelHeightScaled : 0
             let labelHeightRow2: CGFloat = row2HasLabel ? cardLabelHeightScaled : 0
@@ -226,14 +222,14 @@ struct GamePlayView: View {
     @State private var canReset: Bool = true
     @State private var showSubmitConfirm: Bool = false
     @State private var timerValue: Int = 60
-    // (Replace with real timer logic in next phases)
-    @State private var timerRunning: Bool = false
-    @State private var angle: Double = 0
-    @State private var timer: Timer? = nil
-    @State private var countdownTimer: Timer? = nil
+
+    // Rotation baseline for Timeline/Canvas
+    @State private var rotationStartDate: Date = Date()
     
     @State private var recentRideLogoIDs: [UUID] = []
     @State private var nextGradientColorSlot: Int = 0
+    // Cache gradient colors to avoid recomputing every frame
+    @State private var gradientColors: [Color] = [.accentColor, Color(.systemBackground)]
 
     // Shuffle ride logos once on appear and store here for usage in the UI
     @State private var shuffledRideLogos: [RideLogo] = []
@@ -263,7 +259,6 @@ struct GamePlayView: View {
     @State private var showPartyFullScreen: Bool = false
     
     private var cardsPerRow: Int {
-        // Detect iPad mini by model identifier substring
         #if os(iOS)
         if UIDevice.current.userInterfaceIdiom == .pad, let name = UIDevice.current.modelIdentifier?.lowercased() {
             if name.contains("ipadmini") { return 6 }
@@ -336,14 +331,12 @@ struct GamePlayView: View {
             let neededHeight = topBarHeight + scentLabelBlock + rowSpacing + rideDeckHeight + rideLabelHeights + extraSpacingForLabels + bottomSpacer
             let scale = min(1, availableHeight / neededHeight)
             
-            // Adjust layout for small screens
             let smallScreen = availableWidth < 390 || availableHeight < 700
             if smallScreen {
                 rowSpacing = 10
                 let cardWidthCandidate = 120 * scale
                 let cardHeightCandidate = min(scentBoxHeight * scale, 170)
                 let cardCornerRadiusCandidate = max(16, 24 * (cardHeightCandidate / 180))
-                // Override previously computed values
                 self.rowSpacing = rowSpacing
                 self.cardWidth = cardWidthCandidate
                 self.cardHeight = cardHeightCandidate
@@ -380,19 +373,37 @@ struct GamePlayView: View {
 
     var body: some View {
         ZStack {
-            GeometryReader { geo in
-                let r = 0.8 // Orbit radius (unit space) - keeps radial center off-screen
-                let centerX = 0.5 + r * cos(angle)
-                let centerY = 0.5 + r * sin(angle)
-                RadialGradient(
-                    colors: backgroundGradientColors,
-                    center: .init(x: centerX, y: centerY),
-                    startRadius: 0,
-                    endRadius: max(geo.size.width, geo.size.height)
-                )
+            // Efficient rotating background using Canvas (Metal-backed), ticking at 10 FPS
+            TimelineView(.periodic(from: .now, by: 1.0 / 10.0)) { context in
+                Canvas(rendersAsynchronously: true) { gc, size in
+                    let rotationPeriod: Double = gameManager.timerEnabled ? Double(gameManager.timerDuration) : 60.0
+                    let elapsed = context.date.timeIntervalSince(rotationStartDate)
+                    let progress = rotationPeriod > 0 ? (elapsed.truncatingRemainder(dividingBy: rotationPeriod) / rotationPeriod) : 0
+                    let angle = 2 * .pi * progress
+                    
+                    let r: CGFloat = 0.8
+                    let unitX = 0.5 + r * CGFloat(cos(angle))
+                    let unitY = 0.5 + r * CGFloat(sin(angle))
+                    
+                    let rect = CGRect(origin: .zero, size: size)
+                    let path = Path(rect)
+                    
+                    // Convert UnitPoint-like unit coordinates to Canvas local CGPoint
+                    let centerPoint = CGPoint(x: unitX * size.width, y: unitY * size.height)
+                    
+                    let shading = GraphicsContext.Shading.radialGradient(
+                        Gradient(colors: gradientColors),
+                        center: centerPoint,
+                        startRadius: 0,
+                        endRadius: max(size.width, size.height)
+                    )
+                    gc.fill(path, with: shading)
+                }
                 .ignoresSafeArea()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             }
-            .allowsHitTesting(false)
+
             Rectangle()
                 .fill(.ultraThinMaterial)
                 .ignoresSafeArea()
@@ -413,6 +424,7 @@ struct GamePlayView: View {
                         .cornerRadius(24)
                         .shadow(radius: 2, y: 1)
                 }
+                .keyboardShortcut(.return, modifiers: [.command])
                 .frame(maxWidth: .infinity, alignment: .center)
                 .confirmationDialog(
                     (gameManager.scentBoxes.allSatisfy { cardAssignments[$0.id] != nil })
@@ -429,15 +441,12 @@ struct GamePlayView: View {
 
                 HStack(spacing: 10) {
                     Button(action: {
-                        // Undo logic: revert to previous assignments
                         if let lastMove = moveHistory.popLast() {
                             withAnimation(.easeInOut(duration: 0.3)) {
                                 cardAssignments = lastMove.previousAssignments
                             }
-                            // Update undo/reset states
                             canUndo = !moveHistory.isEmpty
                             canReset = !cardAssignments.isEmpty
-                            // Clear selections because state changed
                             selectedCardID = nil
                             selectedBoxID = nil
                         }
@@ -455,9 +464,9 @@ struct GamePlayView: View {
                             .opacity(canUndo ? 1.0 : 0.4)
                     }
                     .disabled(!canUndo)
+                    .keyboardShortcut("z", modifiers: [.command])
 
                     Button(action: {
-                        // Reset logic executed directly, record current state first
                         moveHistory.append(MoveRecord(previousAssignments: cardAssignments, description: "Reset"))
                         withAnimation(.easeInOut(duration: 0.3)) {
                             cardAssignments.removeAll()
@@ -480,6 +489,7 @@ struct GamePlayView: View {
                             .opacity(canReset ? 1.0 : 0.4)
                     }
                     .disabled(!canReset)
+                    .keyboardShortcut("r", modifiers: [.command, .shift])
 
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -487,73 +497,35 @@ struct GamePlayView: View {
             }
         }
         .onAppear {
-            // Initialize timer and setup recentRideLogoIDs using shuffledRideLogos
             timerValue = Int(gameManager.timerDuration)
             if shuffledRideLogos.isEmpty {
-                // Shuffle ride logos once on appear and store in shuffledRideLogos
                 shuffledRideLogos = gameManager.rideLogos.shuffled()
             }
             if recentRideLogoIDs.isEmpty {
-                // Use shuffledRideLogos for recentRideLogoIDs initialization
                 recentRideLogoIDs = Array(shuffledRideLogos.prefix(3).map { $0.id })
                 nextGradientColorSlot = 0
             }
-            // Background animation timer (12 FPS)
-            timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 12.0, repeats: true) { (_: Timer) in
-                DispatchQueue.main.async {
-                    let rotationPeriod: Double = gameManager.timerEnabled ? Double(gameManager.timerDuration) : 60.0
-                    angle += (2 * .pi) / (rotationPeriod * 12) // rotationPeriod seconds for full turn at 12 FPS
-                    if angle > 2 * .pi {
-                        angle -= 2 * .pi
-                    }
-                }
-            }
-            // Start countdown timer if timerEnabled
-            timerRunning = gameManager.timerEnabled
-            if gameManager.timerEnabled {
-                countdownTimer?.invalidate()
-                countdownTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
-                    DispatchQueue.main.async {
-                        if timerValue > 0 && timerRunning {
-                            timerValue -= 1
-                        }
-                        if timerValue <= 0 {
-                            timerRunning = false
-                            countdownTimer?.invalidate()
-                            countdownTimer = nil
-                            submit()
-                        }
-                    }
-                }
-            }
-            // Update canUndo/canReset initial states on appear
+            rotationStartDate = Date()
             canUndo = !moveHistory.isEmpty
             canReset = !cardAssignments.isEmpty
-            
-            // Set the start time on appear
             startTime = Date()
+            // Initialize cached gradient colors
+            updateGradientColors()
         }
-        .onDisappear {
-            timer?.invalidate()
-            timer = nil
-            countdownTimer?.invalidate()
-            countdownTimer = nil
-        }
-        // Remove the sheet for GameResultSummaryView as per instructions
-        /*
-        .sheet(isPresented: $showResult) {
-            if let result = resultSummary {
-                GameResultSummaryView(
-                    score: result.score,
-                    total: result.total,
-                    correctBoxes: result.correct,
-                    incorrectBoxes: result.incorrect,
-                    timeTaken: result.timeTaken,
-                    boxResults: result.boxResults
-                )
+        // Async countdown task; automatically cancels on view disappear or when id changes
+        .task(id: gameManager.timerEnabled ? gameManager.timerDuration : 0) {
+            guard gameManager.timerEnabled else { return }
+            // Reset the displayed value to the configured duration
+            timerValue = Int(gameManager.timerDuration)
+            while timerValue > 0 {
+                try? await Task.sleep(for: .seconds(1))
+                if Task.isCancelled { return }
+                timerValue -= 1
             }
+            // Time's up
+            submit()
         }
-        */
+        // No explicit onDisappear cleanup needed: TimelineView and task cancel automatically
         .fullScreenCover(isPresented: $showPartyFullScreen) {
             if let result = resultSummary {
                 PartyResultsFullScreenView(
@@ -568,19 +540,13 @@ struct GamePlayView: View {
                         }
                     },
                     recordStats: {
-                        // Removed duplicate statisticsManager.recordResult call here per instructions
-                        // statisticsManager.recordResult(
-                        //     playerFirstName: gameManager.firstName,
-                        //     playerLastName: gameManager.lastName,
-                        //     score: result.score,
-                        //     total: result.total,
-                        //     timeTaken: result.timeTaken,
-                        //     boxResults: result.boxResults
-                        // )
-                        // Optionally insert code to record to a remote database here
+                        // Optional remote recording hook
                     },
                     mode: gameManager.gameMode
                 )
+            } else {
+                // Ensure the ViewBuilder always returns a concrete View
+                Color.clear.ignoresSafeArea()
             }
         }
     }
@@ -603,11 +569,6 @@ struct GamePlayView: View {
         .frame(height: 40)
         .padding(.top, 6)
         .padding(.horizontal)
-    }
-    @available(*, deprecated, message: "Use ScentBoxesRowView instead")
-    private func scentBoxesRowView(fixedHeight: CGFloat, fixedWidth: CGFloat, cardCornerRadius: CGFloat, scentCardLabelHeightScaled: CGFloat) -> some View {
-        // Deprecated: forwarding to new ScentBoxesRowView causes type-check complexity
-        EmptyView()
     }
     
     private func mainGameLayout() -> some View {
@@ -732,6 +693,8 @@ struct GamePlayView: View {
                             nextGradientColorSlot = (nextGradientColorSlot + 1) % 3
                         }
                     }
+                    // Update cached gradient colors whenever recents change
+                    updateGradientColors()
                 }
             } label: {
                 RideLogoCard(logo: logo, height: fixedHeight, width: fixedWidth, cornerRadius: cardCornerRadius)
@@ -742,46 +705,32 @@ struct GamePlayView: View {
                     .shadow(color: selectedCardID == logo.id ? Color.accentColor.opacity(0.6) : Color.black.opacity(0.06), radius: selectedCardID == logo.id ? 8 : 3, y: selectedCardID == logo.id ? 4 : 2)
             }
             .buttonStyle(PlainButtonStyle())
-            .draggable(logo.id.uuidString) {
+            // Typed draggable payload with preview
+            .draggable(RideCardPayload(id: logo.id)) {
                 RideLogoCard(logo: logo, height: fixedHeight, width: fixedWidth, cornerRadius: cardCornerRadius)
             }
         )
     }
 
-    private var backgroundGradientColors: [Color] {
-        // Get up to 3 recent RideLogos
-        let logoIDs: [UUID] = recentRideLogoIDs
+    private func updateGradientColors() {
         var logos: [RideLogo] = []
-        for id in logoIDs {
+        for id in recentRideLogoIDs {
             if let logo = shuffledRideLogos.first(where: { $0.id == id }) {
                 logos.append(logo)
             }
         }
-        var mappedColors: [Color] = []
-        for logo in logos.prefix(3) {
-            mappedColors.append(logo.backgroundColor.swiftUIColor)
+        var mappedColors: [Color] = logos.prefix(3).map { $0.backgroundColor.swiftUIColor }
+        if mappedColors.isEmpty {
+            mappedColors = [.accentColor, Color(.systemBackground)]
+        } else if mappedColors.count == 1 {
+            let base = mappedColors[0]
+            mappedColors.append(base.opacity(0.6))
+            mappedColors.append(base.opacity(0.3))
+        } else if mappedColors.count == 2 {
+            let base = mappedColors[1]
+            mappedColors.append(base.opacity(0.6))
         }
-        var colors: [Color] = mappedColors
-        if colors.count == 0 {
-            let fallback1: Color = .accentColor
-            let fallback2: Color = Color(.systemBackground)
-            let fallbackColors: [Color] = [fallback1, fallback2]
-            return fallbackColors
-        }
-        if colors.count == 1 {
-            let base: Color = colors[0]
-            let faded1: Color = base.opacity(0.6)
-            let faded2: Color = base.opacity(0.3)
-            colors.append(faded1)
-            colors.append(faded2)
-        }
-        if colors.count == 2 {
-            let base: Color = colors[1]
-            let faded: Color = base.opacity(0.6)
-            colors.append(faded)
-        }
-        let capped: [Color] = Array(colors.prefix(3))
-        return capped
+        gradientColors = Array(mappedColors.prefix(3))
     }
 
     private var timerString: String {
@@ -792,7 +741,6 @@ struct GamePlayView: View {
     
     // MARK: - Submission Logic Extracted
     private func submit() {
-        // Evaluate guesses
         var correctIDs: [UUID] = []
         var incorrectIDs: [UUID] = []
         var boxResults: [(ScentBox, RideLogo?, Bool)] = []
@@ -823,7 +771,6 @@ struct GamePlayView: View {
         )
         resultSummary = submissionResult
         
-        // Updated player find and record game result logic:
         if let player = statisticsManager.players.first(where: { $0.firstName == gameManager.firstName && $0.lastName == gameManager.lastName }) {
             let correctLabels = boxResults.filter { $0.2 == true }.map { $0.0.label }
             let incorrectLabels = boxResults.filter { $0.2 == false }.map { $0.0.label }
@@ -849,7 +796,6 @@ struct GamePlayView: View {
             }
         }
 
-        // Set showPartyFullScreen for both Party and Stage modes
         if gameManager.gameMode == "Party" || gameManager.gameMode == "Stage" {
             showPartyFullScreen = true
         } else {
@@ -924,7 +870,6 @@ private struct RideLogoCard: View {
     manager.lastName = "Hunt"
     manager.timerEnabled = true
     manager.timerDuration = 15
-    // Add some sample scent boxes and ride logos
     manager.scentBoxes = [
         ScentBox(id: UUID(), label: "Box One", correctRideID: nil),
         ScentBox(id: UUID(), label: "Box Two", correctRideID: nil),
@@ -965,4 +910,3 @@ extension UIDevice {
     }
 }
 #endif
-

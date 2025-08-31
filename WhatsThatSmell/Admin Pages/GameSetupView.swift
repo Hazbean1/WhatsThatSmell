@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import UniformTypeIdentifiers
 
 struct GameSetupView: View {
     @EnvironmentObject var gameManager: GameManager
@@ -19,6 +20,10 @@ struct GameSetupView: View {
 
     // New state for reorder sheet
     @State private var showReorderSheet = false
+
+    // Sheet detent selections (start large)
+    @State private var reorderDetent: PresentationDetent = .large
+    @State private var addRideDetent: PresentationDetent = .large
 
     var body: some View {
         ScrollView(.vertical) {
@@ -107,6 +112,35 @@ struct GameSetupView: View {
                 isPresented: $showReorderSheet
             )
             .environmentObject(gameManager)
+            .presentationDetents([.medium, .large], selection: $reorderDetent)
+            .presentationCornerRadius(24)
+            .presentationBackground(.thinMaterial)
+            .presentationDragIndicator(.visible)
+            .onAppear { reorderDetent = .large }
+        }
+        // Add Ride sheet
+        .sheet(isPresented: $showAddRideSheet) {
+            AddRideSheet(
+                isPresented: $showAddRideSheet,
+                onAdd: { name, showName, color, logoName, customImageData in
+                    rideLogos.append(
+                        RideLogo(
+                            id: UUID(),
+                            imageName: logoName,
+                            customImageData: customImageData,
+                            name: name,
+                            showName: showName,
+                            backgroundColor: CodableColor(color)
+                        )
+                    )
+                    DispatchQueue.main.async { gameManager.saveGameSetup() }
+                }
+            )
+            .presentationDetents([.medium, .large], selection: $addRideDetent)
+            .presentationCornerRadius(24)
+            .presentationBackground(.thinMaterial)
+            .presentationDragIndicator(.visible)
+            .onAppear { addRideDetent = .large }
         }
     }
 }
@@ -162,12 +196,10 @@ private struct ScentBoxesSection: View {
                             .foregroundColor(.secondary)
                             .frame(maxWidth: .infinity, alignment: .trailing)
                     }
-                    // Reserve fixed width to prevent shift, approximate width for longer label
                     .frame(width: 110)
                 }
             }
             .padding(.bottom, 4)
-            // Reorder button
             Button {
                 showReorderSheet = true
             } label: {
@@ -192,7 +224,6 @@ private struct ScentBoxesSection: View {
                                 }
                             },
                             onCancelNewBox: {
-                                // Instead of immediate removal, delay removal until sheet is dismissed
                                 pendingRemoveBoxID = scentBoxes[idx].id
                                 editingNewBoxID = nil
                             },
@@ -203,20 +234,17 @@ private struct ScentBoxesSection: View {
                     }
                     AddScentBoxCard {
                         let newID = UUID()
-                        // Initialize new ScentBox with correctRideID nil
                         scentBoxes.append(ScentBox(id: newID, label: "New Box", correctRideID: nil))
                         editingNewBoxID = newID
                     }
                     .frame(width: 170, height: 220)
                 }
-                // Remove any vertical padding here; use contentMargins instead
             }
             .contentMargins(.vertical, 14)
 
             Divider().padding(.vertical)
         }
         .onChange(of: editingNewBoxID) { _, newValue in
-            // When editing sheet is dismissed, remove the pending box if any
             if newValue == nil, let removeID = pendingRemoveBoxID {
                 if let index = scentBoxes.firstIndex(where: { $0.id == removeID }) {
                     scentBoxes.remove(at: index)
@@ -267,7 +295,7 @@ struct ScentBoxReorderSheet: View {
     @State private var editMode: EditMode = .active
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             List {
                 Section(header: Text("Drag to reorder boxes")
                     .font(.caption)
@@ -276,7 +304,6 @@ struct ScentBoxReorderSheet: View {
                 ) {
                     ForEach(workingBoxes) { box in
                         HStack(spacing: 12) {
-                            // Box label
                             Text(box.label)
                                 .font(.body.weight(.medium))
                             Spacer()
@@ -286,7 +313,6 @@ struct ScentBoxReorderSheet: View {
                                     Text(ride.name)
                                         .font(.caption)
                                         .foregroundColor(.secondary)
-                                    // Optionally, could show logo icon here
                                 }
                             }
                         }
@@ -297,7 +323,8 @@ struct ScentBoxReorderSheet: View {
             }
             .listStyle(.insetGrouped)
             .environment(\.editMode, .constant(.active))
-            .background(.ultraThinMaterial)
+            .scrollContentBackground(.visible)
+            .background(.thinMaterial)
             .navigationTitle("Reorder Boxes")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -337,12 +364,12 @@ struct ScentBoxRow: View {
     let revealAnswers: Bool
 
     @State private var showEditRideSheet = false
+    // Detent selection for the edit sheet
+    @State private var editBoxDetent: PresentationDetent = .large
 
     var body: some View {
         let isNewBox = editingNewBoxID == box.id
-        // Shared card container with consistent sizing, padding, background, shadow
         ZStack {
-            // Card background
             if revealAnswers {
                 ZStack {
                     RoundedRectangle(cornerRadius: 28, style: .continuous)
@@ -359,10 +386,8 @@ struct ScentBoxRow: View {
             }
         }
         .overlay(
-            // Card content (centered vertically)
             VStack(spacing: revealAnswers ? 10 : 14) {
                 if revealAnswers {
-                    // Revealed: show ride image, ride name, label, edit button
                     Group {
                         if let rideID = box.correctRideID,
                            let rideLogo = rideChoices.first(where: { $0.id == rideID }) {
@@ -388,14 +413,13 @@ struct ScentBoxRow: View {
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                // Always show box label (headline)
                 Text(box.label)
                     .font(.headline)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 150)
-                // Only show Edit button when revealAnswers is true
                 if revealAnswers {
                     Button("Edit") {
+                        editBoxDetent = .large
                         showEditRideSheet = true
                     }
                     .buttonStyle(.bordered)
@@ -422,10 +446,9 @@ struct ScentBoxRow: View {
                 }
             }
         )) {
-            NavigationView {
+            NavigationStack {
                 ScrollView(.vertical) {
                     VStack(spacing: 0) {
-                        // Updated header section with assigned ride logo matching EditRideLogoSheet style
                         Group {
                             if let rideID = box.correctRideID,
                                let rideLogo = rideChoices.first(where: { $0.id == rideID }) {
@@ -450,7 +473,6 @@ struct ScentBoxRow: View {
                             }
                         }
 
-                        // Moved Change Ride button and ride picker here, directly below the logo header
                         Button {
                             withAnimation {
                                 showRideGrid.toggle()
@@ -604,7 +626,6 @@ struct ScentBoxRow: View {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Cancel") {
                             if isNewBox {
-                                // Delay removal until sheet dismissed
                                 onCancelNewBox()
                                 showEditRideSheet = false
                             } else {
@@ -626,7 +647,12 @@ struct ScentBoxRow: View {
                     .ignoresSafeArea()
                 )
             }
+            .presentationDetents([.medium, .large], selection: $editBoxDetent)
+            .presentationCornerRadius(24)
+            .presentationBackground(.thinMaterial)
+            .presentationDragIndicator(.visible)
             .onAppear {
+                editBoxDetent = .large
                 editLabel = box.label
             }
         }
@@ -655,7 +681,10 @@ private struct RideLogosSection: View {
 
     @State private var editingIndex: Int? = nil
     @State private var showEditSheet: Bool = false
-    @State private var showDeleteConfirmation: Bool = false
+
+    // Detent selections
+    @State private var addRideDetent: PresentationDetent = .large
+    @State private var editRideDetent: PresentationDetent = .large
 
     var body: some View {
         VStack(alignment: .leading) {
@@ -672,6 +701,7 @@ private struct RideLogosSection: View {
                             },
                             onEdit: {
                                 editingIndex = idx
+                                editRideDetent = .large
                                 showEditSheet = true
                             },
                             onDelete: {
@@ -682,15 +712,13 @@ private struct RideLogosSection: View {
                         .padding(.leading, idx == 0 ? 10 : 0)
                     }
                     AddRideCard {
+                        addRideDetent = .large
                         showAddRideSheet = true
                     }
                     .frame(width: 170, height: 220)
                 }
-                // Remove any vertical padding here; use contentMargins instead
             }
             .contentMargins(.vertical, 14)
-            
-
             .sheet(isPresented: $showAddRideSheet) {
                 AddRideSheet(
                     isPresented: $showAddRideSheet,
@@ -708,6 +736,11 @@ private struct RideLogosSection: View {
                         DispatchQueue.main.async { gameManager.saveGameSetup() }
                     }
                 )
+                .presentationDetents([.medium, .large], selection: $addRideDetent)
+                .presentationCornerRadius(24)
+                .presentationBackground(.thinMaterial)
+                .presentationDragIndicator(.visible)
+                .onAppear { addRideDetent = .large }
             }
             .sheet(isPresented: $showEditSheet) {
                 if let idx = editingIndex, rideLogos.indices.contains(idx) {
@@ -731,6 +764,11 @@ private struct RideLogosSection: View {
                             editingIndex = nil
                         }
                     )
+                    .presentationDetents([.medium, .large], selection: $editRideDetent)
+                    .presentationCornerRadius(24)
+                    .presentationBackground(.thinMaterial)
+                    .presentationDragIndicator(.visible)
+                    .onAppear { editRideDetent = .large }
                 } else {
                     EmptyView()
                 }
@@ -761,7 +799,6 @@ private struct RideLogosSection: View {
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 12) {
-                    // Removed Change Image button per instructions
                     Button {
                         onEdit()
                     } label: {
@@ -769,8 +806,6 @@ private struct RideLogosSection: View {
                     }
                     .buttonStyle(.bordered)
                     .help("Edit Ride")
-
-                    // Removed Delete button per instructions
                 }
             }
             .padding()
@@ -848,11 +883,9 @@ private struct RideLogosSection: View {
         }
 
         var body: some View {
-            NavigationView {
+            NavigationStack {
                 ScrollView(.vertical) {
                     VStack(spacing: 0) {
-                        // Removed the top Spacer as requested
-
                         VStack(spacing: 16) {
                             logoImageView
                                 .frame(width: 150, height: 150)
@@ -899,7 +932,6 @@ private struct RideLogosSection: View {
                                             }
                                             .buttonStyle(.plain)
                                         }
-                                        // Custom image preview
                                         if let customData = customImageData, let uiImage = UIImage(data: customData) {
                                             Button(action: {
                                                 selectedAsset = ""
@@ -972,8 +1004,6 @@ private struct RideLogosSection: View {
                         .buttonStyle(.bordered)
                         .padding(.horizontal)
                         .padding(.top, 12)
-
-                        // Removed bottom Spacer as requested
                     }
                 }
                 .background(Color.clear)
@@ -1012,16 +1042,23 @@ private struct RideLogosSection: View {
                         }
                     }
                 }
-                .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.data], allowsMultipleSelection: false) { result in
+                .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [UTType.image], allowsMultipleSelection: false) { result in
                     switch result {
                     case .success(let urls):
-                        if let url = urls.first, let data = try? Data(contentsOf: url) {
-                            customImageData = data
-                            selectedAsset = ""
-                            showImagePickerRow = false
+                        if let url = urls.first {
+                            let didAccess = url.startAccessingSecurityScopedResource()
+                            defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+                            if let data = try? Data(contentsOf: url) {
+                                customImageData = data
+                                selectedAsset = ""
+                                showImagePickerRow = false
+                            } else {
+                                print("Failed to read image data from selected file: \(url)")
+                            }
                         }
                         showFileImporter = false
-                    case .failure:
+                    case .failure(let error):
+                        print("File import failed: \(error.localizedDescription)")
                         showFileImporter = false
                     }
                 }
@@ -1034,12 +1071,6 @@ private struct RideLogosSection: View {
                         showFileImporter = true
                     }
                     Button("Cancel", role: .cancel) { }
-                }
-                .confirmationDialog("Are you sure you want to delete this ride?", isPresented: $showingDeleteConfirmation, titleVisibility: .visible) {
-                    Button("Delete", role: .destructive) {
-                        onDelete()
-                    }
-                    Button("Cancel", role: .cancel) {}
                 }
                 .onAppear {
                     name = logo.name
@@ -1095,7 +1126,6 @@ struct AddRideSheet: View {
     @State private var showFileImporter: Bool = false
     @State private var showImagePickerRow: Bool = true  // Changed: true by default
 
-    // Default assets colors correspond to RideLogo.defaultRideLogos()
     var defaultAssets: [(name: String, image: String)] {
         [
             ("The Curse at Alton Manor", "altonmanor-logo"),
@@ -1107,7 +1137,7 @@ struct AddRideSheet: View {
     }
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             ScrollView(.vertical) {
                 VStack(spacing: 0) {
                     VStack(spacing: 16) {
@@ -1117,11 +1147,9 @@ struct AddRideSheet: View {
                             .shadow(radius: 5)
 
                         Button {
-                            // Updated button action
                             if selectedAsset.isEmpty && customImageData == nil {
                                 // do nothing, picker is already visible
                             } else {
-                                // toggle picker row visibility
                                 if showImagePickerRow {
                                     showImagePickerRow = false
                                 } else {
@@ -1163,7 +1191,6 @@ struct AddRideSheet: View {
                                         }
                                         .buttonStyle(.plain)
                                     }
-                                    // Show custom image preview
                                     if let customData = self.customImageData, let uiImage = UIImage(data: customData) {
                                         Button(action: {
                                             self.selectedAsset = ""
@@ -1259,8 +1286,38 @@ struct AddRideSheet: View {
                     .disabled(name.isEmpty || (selectedAsset.isEmpty && customImageData == nil))
                 }
             }
-            .onAppear {
-                color = AddRideSheet.randomColor()
+            .photosPicker(isPresented: $showPhotoPicker, selection: $photoPickerItem, matching: .images)
+            .onChange(of: photoPickerItem) { oldItem, newItem in
+                if let newItem {
+                    Task {
+                        if let data = try? await newItem.loadTransferable(type: Data.self) {
+                            customImageData = data
+                            selectedAsset = ""
+                            photoPickerItem = nil
+                            showImagePickerRow = false
+                        }
+                    }
+                }
+            }
+            .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [UTType.image], allowsMultipleSelection: false) { result in
+                switch result {
+                case .success(let urls):
+                    if let url = urls.first {
+                        let didAccess = url.startAccessingSecurityScopedResource()
+                        defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+                        if let data = try? Data(contentsOf: url) {
+                            customImageData = data
+                            selectedAsset = ""
+                            showImagePickerRow = false
+                        } else {
+                            print("Failed to read image data from selected file: \(url)")
+                        }
+                    }
+                    showFileImporter = false
+                case .failure(let error):
+                    print("File import failed: \(error.localizedDescription)")
+                    showFileImporter = false
+                }
             }
             .confirmationDialog("Add Custom Logo", isPresented: $showAddCustomDialog) {
                 Button("Upload Photo") {
@@ -1271,36 +1328,6 @@ struct AddRideSheet: View {
                     showFileImporter = true
                 }
                 Button("Cancel", role: .cancel) { }
-            }
-            .photosPicker(isPresented: $showPhotoPicker, selection: $photoPickerItem, matching: .images)
-            .onChange(of: photoPickerItem) { oldItem, newItem in
-                if let newItem {
-                    Task {
-                        if let data = try? await newItem.loadTransferable(type: Data.self) {
-                            customImageData = data
-                            selectedAsset = ""
-                            photoPickerItem = nil
-                            withAnimation {
-                                showImagePickerRow = false
-                            }
-                        }
-                    }
-                }
-            }
-            .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.data], allowsMultipleSelection: false) { result in
-                switch result {
-                case .success(let urls):
-                    if let url = urls.first, let data = try? Data(contentsOf: url) {
-                        customImageData = data
-                        selectedAsset = ""
-                        withAnimation {
-                            showImagePickerRow = false
-                        }
-                    }
-                    showFileImporter = false
-                case .failure:
-                    showFileImporter = false
-                }
             }
         }
     }
@@ -1339,4 +1366,3 @@ struct AddRideSheet: View {
               brightness: Double.random(in: 0.7...1))
     }
 }
-

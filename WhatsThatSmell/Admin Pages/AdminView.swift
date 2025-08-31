@@ -1,5 +1,4 @@
 import SwiftUI
-// Also import the enum and helper for AdminSection
 
 extension AdminSection {
     var title: String {
@@ -31,10 +30,9 @@ struct AdminView: View {
     @EnvironmentObject var statisticsManager: StatisticsManager
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var selection: AdminSection = .gameSetup
-   
+
     @State private var adminPIN: String = "1234"
     @State private var showLogoPicker = false
-    /// Closure to be called when exiting the admin screen.
     var onExit: (() -> Void)? = nil
 
     private var isSidebarCompact: Bool {
@@ -45,7 +43,7 @@ struct AdminView: View {
     }
 
     private var sidebarList: some View {
-        GeometryReader { geo in
+        GeometryReader { _ in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(AdminSection.allCases) { section in
@@ -61,39 +59,37 @@ struct AdminView: View {
 
     var body: some View {
         NavigationSplitView {
-            ZStack {
-                sidebarList
-            }
-            .background(.ultraThinMaterial)
-            .cornerRadius(24)
-            .padding(8)
-            .navigationTitle("Admin Portal")
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button(action: { showLogoPicker.toggle() }) {
-                        Group {
-                            if branding == .attractionSource {
-                                Image("attractionsource-icon-red")
-                                    .resizable()
-                                    .aspectRatio(contentMode: .fit)
-                                    .frame(height: 40)
-                            } else {
-                                Image("towerstimes-icon-white")
-                                    .resizable()
-                                    .aspectRatio(contentMode: .fit)
-                                    .frame(height: 40)
+            ZStack { sidebarList }
+                .background(.ultraThinMaterial)
+                .cornerRadius(24)
+                .padding(8)
+                .navigationTitle("Admin Portal")
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarLeading) {
+                        Button(action: { showLogoPicker.toggle() }) {
+                            Group {
+                                if branding == .attractionSource {
+                                    Image("attractionsource-icon-red")
+                                        .resizable()
+                                        .aspectRatio(contentMode: .fit)
+                                        .frame(height: 40)
+                                } else {
+                                    Image("towerstimes-icon-white")
+                                        .resizable()
+                                        .aspectRatio(contentMode: .fit)
+                                        .frame(height: 40)
+                                }
                             }
                         }
+                        .buttonStyle(.plain)
+                        .sheet(isPresented: $showLogoPicker) {
+                            BrandingPicker(branding: $branding)
+                        }
+                        .accessibilityLabel("Switch Branding")
                     }
-                    .buttonStyle(.plain)
-                    .sheet(isPresented: $showLogoPicker) {
-                        BrandingPicker(branding: $branding)
-                    }
-                    .accessibilityLabel("Switch Branding")
                 }
-            }
         } detail: {
-            VStack {
+            VStack(spacing: 0) {
                 Group {
                     switch selection {
                     case .gameSetup:
@@ -108,7 +104,12 @@ struct AdminView: View {
                     case .data:
                         DataView(gameManager: gameManager)
                     case .options:
-                        OptionsView(timerEnabled: $gameManager.timerEnabled, timerDuration: $gameManager.timerDuration, adminPIN: $adminPIN, branding: $branding)
+                        OptionsView(
+                            timerEnabled: $gameManager.timerEnabled,
+                            timerDuration: $gameManager.timerDuration,
+                            adminPIN: $adminPIN,
+                            branding: $branding
+                        )
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -116,17 +117,65 @@ struct AdminView: View {
 
                 Divider()
 
-                // Exit Admin Screen Button
                 HStack {
+                    // Contextual area: for Game Setup show a single Save button; other sections keep a menu
+                    contextualControls
                     Spacer()
-                    Button("Exit") {
-                        onExit?()
-                    }
-                    .font(.headline)
-                    .padding()
+                    Button("Exit") { onExit?() }
+                        .font(.headline)
+                        .padding()
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private var contextualControls: some View {
+        switch selection {
+        case .gameSetup:
+            Button {
+                gameManager.saveGameSetup()
+            } label: {
+                Label("Save", systemImage: "square.and.arrow.down")
+            }
+            .buttonStyle(.bordered)
+            .keyboardShortcut("s", modifiers: [.command])
+            .padding(.leading, 12)
+
+        case .players, .winners, .statistics, .data, .options:
+            toolbarTitleMenu
+        }
+    }
+
+    private var toolbarTitleMenu: some View {
+        Menu {
+            switch selection {
+            case .gameSetup:
+                // Not used because contextualControls returns the Save button instead
+                EmptyView()
+            case .players:
+                Button("Sort by First Name") { /* handled in PlayersView */ }
+                Button("Sort by Last Name") { /* handled in PlayersView */ }
+            case .winners:
+                Button("Clear Winners") { /* WinnersView manages its own state */ }
+            case .statistics:
+                Button("Refresh") { /* no-op for now */ }
+            case .data:
+                Button("Save Setup") { gameManager.saveGameSetup() }
+                    .keyboardShortcut("s", modifiers: [.command])
+                Button("Import") { /* open importer via DataView UI */ }
+                    .keyboardShortcut("i", modifiers: [.command])
+                Button("Export") { /* open exporter via DataView UI */ }
+                    .keyboardShortcut("e", modifiers: [.command, .shift])
+            case .options:
+                Button("Toggle Timer") { gameManager.timerEnabled.toggle() }
+                    .keyboardShortcut("t", modifiers: [.command])
+            }
+        } label: {
+            Label("Actions", systemImage: "ellipsis.circle")
+        }
+        .buttonStyle(.bordered)
+        .padding(.leading, 12)
     }
 
     private func sidebarButton(for section: AdminSection, compact: Bool) -> some View {
