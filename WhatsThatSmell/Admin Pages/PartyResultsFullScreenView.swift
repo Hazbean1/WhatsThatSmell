@@ -42,20 +42,7 @@ struct PartyResultsFullScreenView: View {
                     Spacer()
                 }
                 Button(action: {
-                    // Fixes EnvironmentObject and method error:
-                    // Replace statisticsManager.recordResult with logic to find or add player and record game result
-                    let correctIDs = boxResults.filter { $0.2 == true }.map { $0.0.label }
-                    let incorrectIDs = boxResults.filter { $0.2 == false }.map { $0.0.label }
-                    
-                    if let player = statisticsManager.players.first(where: { $0.firstName == gameManager.firstName && $0.lastName == gameManager.lastName }) {
-                        statisticsManager.recordGameResult(for: player.id, score: score, timeTaken: timeTaken, correct: correctIDs, incorrect: incorrectIDs)
-                    } else {
-                        statisticsManager.addPlayer(firstName: gameManager.firstName, lastName: gameManager.lastName)
-                        if let player = statisticsManager.players.first(where: { $0.firstName == gameManager.firstName && $0.lastName == gameManager.lastName }) {
-                            statisticsManager.recordGameResult(for: player.id, score: score, timeTaken: timeTaken, correct: correctIDs, incorrect: incorrectIDs)
-                        }
-                    }
-                    
+                    // Do NOT write stats here anymore. submit() already wrote them.
                     gameManager.currentView = .home
                     onFinish()
                 }) {
@@ -85,7 +72,7 @@ struct PartyResultsFullScreenView: View {
                     showConfetti = false
                     showStinkClouds = false
                 }
-                // Immediately record stats
+                // Optional hook remains; does not create players
                 recordStats()
             }
             .animation(.easeInOut, value: showConfetti)
@@ -157,7 +144,7 @@ struct ConfettiView: View {
 struct StinkCloudsView: View {
     var body: some View {
         GeometryReader { geo in
-            ForEach(0..<7) { i in
+            ForEach(0..<7) { _ in
                 Ellipse()
                     .fill(Color.green.opacity(0.18))
                     .frame(width: CGFloat.random(in: 85...160), height: CGFloat.random(in: 35...70))

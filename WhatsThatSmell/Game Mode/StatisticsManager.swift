@@ -10,8 +10,21 @@ struct Player: Identifiable, @preconcurrency Codable, Equatable {
     var timeTaken: TimeInterval?
     var correctAnswers: [String]  // You can use [UUID] or other type depending on your context
     var incorrectAnswers: [String]
+    // New metadata for latest result
+    var lastPlayedAt: Date?       // when this score was recorded
+    var lastMode: String?         // e.g., "Party", "Stage"
 
-    init(id: UUID = UUID(), firstName: String, lastName: String, score: Int = 0, timeTaken: TimeInterval? = nil, correctAnswers: [String] = [], incorrectAnswers: [String] = []) {
+    init(
+        id: UUID = UUID(),
+        firstName: String,
+        lastName: String,
+        score: Int = 0,
+        timeTaken: TimeInterval? = nil,
+        correctAnswers: [String] = [],
+        incorrectAnswers: [String] = [],
+        lastPlayedAt: Date? = nil,
+        lastMode: String? = nil
+    ) {
         self.id = id
         self.firstName = firstName
         self.lastName = lastName
@@ -19,6 +32,8 @@ struct Player: Identifiable, @preconcurrency Codable, Equatable {
         self.timeTaken = timeTaken
         self.correctAnswers = correctAnswers
         self.incorrectAnswers = incorrectAnswers
+        self.lastPlayedAt = lastPlayedAt
+        self.lastMode = lastMode
     }
 }
 
@@ -55,12 +70,21 @@ final class StatisticsManager: ObservableObject {
     }
     
     // MARK: - Record Game Result
-    func recordGameResult(for playerID: UUID, score: Int, timeTaken: TimeInterval?, correct: [String], incorrect: [String]) {
+    func recordGameResult(
+        for playerID: UUID,
+        score: Int,
+        timeTaken: TimeInterval?,
+        correct: [String],
+        incorrect: [String],
+        mode: String
+    ) {
         if let idx = players.firstIndex(where: { $0.id == playerID }) {
             players[idx].score = score
             players[idx].timeTaken = timeTaken
             players[idx].correctAnswers = correct
             players[idx].incorrectAnswers = incorrect
+            players[idx].lastPlayedAt = Date()
+            players[idx].lastMode = mode
             savePlayers()
         }
     }

@@ -770,28 +770,34 @@ struct GamePlayView: View {
             boxResults: boxResults
         )
         resultSummary = submissionResult
-        
-        if let player = statisticsManager.players.first(where: { $0.firstName == gameManager.firstName && $0.lastName == gameManager.lastName }) {
-            let correctLabels = boxResults.filter { $0.2 == true }.map { $0.0.label }
-            let incorrectLabels = boxResults.filter { $0.2 == false }.map { $0.0.label }
+
+        // Always create a new player entry (no overwrite based on name)
+        let correctLabels = boxResults.filter { $0.2 == true }.map { $0.0.label }
+        let incorrectLabels = boxResults.filter { $0.2 == false }.map { $0.0.label }
+
+        let previousCount = statisticsManager.players.count
+        statisticsManager.addPlayer(firstName: gameManager.firstName, lastName: gameManager.lastName)
+        // Safely get the newly added player by index
+        if statisticsManager.players.indices.contains(previousCount) {
+            let newPlayer = statisticsManager.players[previousCount]
             statisticsManager.recordGameResult(
-                for: player.id,
+                for: newPlayer.id,
                 score: score,
                 timeTaken: timeTaken,
                 correct: correctLabels,
-                incorrect: incorrectLabels
+                incorrect: incorrectLabels,
+                mode: gameManager.gameMode
             )
         } else {
-            statisticsManager.addPlayer(firstName: gameManager.firstName, lastName: gameManager.lastName)
-            if let player = statisticsManager.players.first(where: { $0.firstName == gameManager.firstName && $0.lastName == gameManager.lastName }) {
-                let correctLabels = boxResults.filter { $0.2 == true }.map { $0.0.label }
-                let incorrectLabels = boxResults.filter { $0.2 == false }.map { $0.0.label }
+            // Fallback: search last matching name from the end if array mutated unexpectedly
+            if let newPlayer = statisticsManager.players.last(where: { $0.firstName == gameManager.firstName && $0.lastName == gameManager.lastName }) {
                 statisticsManager.recordGameResult(
-                    for: player.id,
+                    for: newPlayer.id,
                     score: score,
                     timeTaken: timeTaken,
                     correct: correctLabels,
-                    incorrect: incorrectLabels
+                    incorrect: incorrectLabels,
+                    mode: gameManager.gameMode
                 )
             }
         }
@@ -910,3 +916,4 @@ extension UIDevice {
     }
 }
 #endif
+

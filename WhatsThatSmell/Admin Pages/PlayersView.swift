@@ -4,36 +4,135 @@ struct PlayersView: View {
     @ObservedObject var statisticsManager: StatisticsManager
 
     @State private var selectedPlayer: Player? = nil
-    @State private var showEditSheet = false
-    @State private var sortMode: SortMode = .firstName
+    @State private var sortMode: SortMode = .mostRecent
     @State private var isEditing = false
     @State private var searchText: String = ""
     @State private var selection = Set<UUID>()
+    @State private var showDuplicatesOnly: Bool = false
+    @State private var modeFilter: ModeFilter = .all
 
     // Sheet detent selection to start large
     @State private var playerEditDetent: PresentationDetent = .large
 
-    enum SortMode: String, CaseIterable, Identifiable { case firstName, lastName, score, timeTaken; var id: String { rawValue } }
+    // Per-chip popover presentation states (anchor popover to the exact button tapped)
+    @State private var showModePopover = false
+    @State private var showSortPopover = false
+    @State private var showPlayersPopover = false
 
-    private var filteredPlayers: [Player] {
-        guard !searchText.isEmpty else { return statisticsManager.players }
-        return statisticsManager.players.filter { p in
-            p.firstName.localizedCaseInsensitiveContains(searchText) ||
-            p.lastName.localizedCaseInsensitiveContains(searchText)
+    enum SortMode: String, CaseIterable, Identifiable {
+        case firstName, lastName, score, timeTaken, mostRecent, oldest
+        var id: String { rawValue }
+    }
+
+    enum ModeFilter: String, CaseIterable, Identifiable {
+        case all = "All"
+        case party = "Party"
+        case stage = "Stage"
+        var id: String { rawValue }
+        func matches(_ mode: String?) -> Bool {
+            switch self {
+            case .all: return true
+            case .party: return (mode?.lowercased() == "party")
+            case .stage: return (mode?.lowercased() == "stage")
+            }
         }
     }
 
+    // Step 1: Apply search
+    private var filteredPlayers: [Player] {
+        let base = statisticsManager.players
+        let searched: [Player]
+        if searchText.isEmpty {
+            searched = base
+        } else {
+            searched = base.filter { p in
+                p.firstName.localizedCaseInsensitiveContains(searchText) ||
+                p.lastName.localizedCaseInsensitiveContains(searchText)
+            }
+        }
+        // Step 1b: Apply mode filter
+        return searched.filter { modeFilter.matches($0.lastMode) }
+    }
+
+    // Step 2: If duplicates-only, keep only players whose (first,last) occurs > 1 in the filtered set
+    private var dedupedFilteredPlayers: [Player] {
+        guard showDuplicatesOnly else { return filteredPlayers }
+
+        func nameKey(for p: Player) -> String {
+            let first = p.firstName.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+            let last = p.lastName.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+            return "\(first)|\(last)"
+        }
+
+        let keyCounts: [String: Int] = Dictionary(grouping: filteredPlayers, by: { nameKey(for: $0) })
+            .mapValues { $0.count }
+
+        return filteredPlayers.filter { p in
+            (keyCounts[nameKey(for: p)] ?? 0) > 1
+        }
+    }
+
+    // Step 3: Sort the remaining set
     private var sortedPlayers: [Player] {
         switch sortMode {
         case .firstName:
-            return filteredPlayers.sorted { $0.firstName.localizedCaseInsensitiveCompare($1.firstName) == .orderedAscending }
+            return dedupedFilteredPlayers.sorted { $0.firstName.localizedCaseInsensitiveCompare($1.firstName) == .orderedAscending }
         case .lastName:
-            return filteredPlayers.sorted { $0.lastName.localizedCaseInsensitiveCompare($1.lastName) == .orderedAscending }
+            return dedupedFilteredPlayers.sorted { $0.lastName.localizedCaseInsensitiveCompare($1.lastName) == .orderedAscending }
         case .score:
-            return filteredPlayers.sorted { $0.score > $1.score }
+            return dedupedFilteredPlayers.sorted { $0.score > $1.score }
         case .timeTaken:
-            return filteredPlayers.sorted { ($0.timeTaken ?? .greatestFiniteMagnitude) < ($1.timeTaken ?? .greatestFiniteMagnitude) }
+            return dedupedFilteredPlayers.sorted { ($0.timeTaken ?? .greatestFiniteMagnitude) < ($1.timeTaken ?? .greatestFiniteMagnitude) }
+        case .mostRecent:
+            return dedupedFilteredPlayers.sorted {
+                ($0.lastPlayedAt ?? .distantPast) > ($1.lastPlayedAt ?? .distantPast)
+            }
+        case .oldest:
+            return dedupedFilteredPlayers.sorted {
+                ($0.lastPlayedAt ?? .distantFuture) < ($1.lastPlayedAt ?? .distantFuture)
+            }
         }
+    }
+
+    // Optional: Build groups when showing duplicates to make it easier to see clusters
+    private var duplicateGroups: [(name: String, players: [Player])] {
+        let grouped = Dictionary(grouping: sortedPlayers, by: { "\($0.firstName) \($0.lastName)" })
+            .filter { $0.value.count > 1 }
+
+        return grouped.keys.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+            .map { key in (name: key, players: grouped[key] ?? []) }
+    }
+
+    // Summary helpers
+    private var summaryModeText: String {
+        switch modeFilter {
+        case .all: return "All Modes"
+        case .party: return "Party"
+        case .stage: return "Stage"
+        }
+    }
+    private var summarySortText: String {
+        switch sortMode {
+        case .firstName: return "First Name"
+        case .lastName: return "Last Name"
+        case .score: return "Score"
+        case .timeTaken: return "Time"
+        case .mostRecent: return "Most Recent"
+        case .oldest: return "Oldest"
+        }
+    }
+    private var summaryDuplicatesText: String {
+        showDuplicatesOnly ? "Duplicates Only" : "All Players"
+    }
+    private var summarySearchText: String? {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : "“\(searchText)”"
+    }
+
+    private func resetAllFilters() {
+        sortMode = .mostRecent
+        modeFilter = .all
+        showDuplicatesOnly = false
+        searchText = ""
     }
 
     var body: some View {
@@ -42,118 +141,268 @@ struct PlayersView: View {
                 icon: "person.3",
                 title: "Players",
                 description: "View and manage game players. Sort, edit, or review scores."
-            ) {
-                Menu {
-                    Picker("Sort by", selection: $sortMode) {
-                        ForEach(SortMode.allCases) { mode in
-                            Text(modeTitle(mode)).tag(mode)
-                        }
-                    }
-                    .pickerStyle(.inline)
-                    Section {
-                        Button("Delete Selected", role: .destructive) {
-                            deleteSelection()
-                        }
-                        .disabled(selection.isEmpty)
-                    }
-                } label: {
-                    Label("Options", systemImage: "ellipsis.circle")
-                }
-                .buttonStyle(.bordered)
-                .padding(.trailing, 12)
-                .padding(.top, 8)
-            }
+            )
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.bottom, 18)
+            .padding(.bottom, 12)
 
-            List(selection: $selection) {
-                ForEach(sortedPlayers) { player in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("\(player.firstName) \(player.lastName)")
-                                .font(.headline)
-                            if let time = player.timeTaken {
-                                Text("Time: \(String(format: "%.1f", time))s")
-                                    .font(.subheadline)
-                                    .foregroundColor(.secondary)
+            // Search field
+            VStack(spacing: 10) {
+                HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass").foregroundColor(.secondary)
+                    TextField("Search players by name", text: $searchText)
+                        .textFieldStyle(.plain)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.words)
+                    if !searchText.isEmpty {
+                        Button {
+                            withAnimation(.easeInOut) {
+                                searchText = ""
                             }
-                            if !player.correctAnswers.isEmpty || !player.incorrectAnswers.isEmpty {
-                                HStack(spacing: 6) {
-                                    if !player.correctAnswers.isEmpty {
-                                        Text("Correct: \(player.correctAnswers.count)")
-                                            .font(.caption2)
-                                            .foregroundColor(.green)
-                                    }
-                                    if !player.incorrectAnswers.isEmpty {
-                                        Text("Incorrect: \(player.incorrectAnswers.count)")
-                                            .font(.caption2)
-                                            .foregroundColor(.red)
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundColor(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Clear search")
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color(.secondarySystemBackground))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.08))
+                )
+                .padding(.horizontal)
+
+                // Summary row with per-chip popovers anchored to a single view per Bool
+                FiltersSummaryView(
+                    modeText: summaryModeText,
+                    sortText: summarySortText,
+                    duplicatesText: summaryDuplicatesText,
+                    searchText: summarySearchText,
+                    countText: "\(sortedPlayers.count) shown",
+                    isModePopoverPresented: $showModePopover,
+                    isSortPopoverPresented: $showSortPopover,
+                    isPlayersPopoverPresented: $showPlayersPopover
+                ) {
+                    // Mode Popover Content
+                    ModeOnlyPanel(modeFilter: $modeFilter)
+                        .padding(.vertical, 16)
+                        .padding(.horizontal, 16)
+                        .frame(minWidth: 300)
+                } sortContent: {
+                    // Sort Popover Content
+                    SortOnlyPanel(sortMode: $sortMode)
+                        .padding(.vertical, 16)
+                        .padding(.horizontal, 16)
+                        .frame(minWidth: 320)
+                } playersContent: {
+                    // Players (All Players) Popover Content with extra vertical padding and Reset/Exit
+                    ScrollView {
+                        PlayersPanel(
+                            sortMode: $sortMode,
+                            modeFilter: $modeFilter,
+                            showDuplicatesOnly: $showDuplicatesOnly,
+                            onResetAll: { resetAllFilters() },
+                            onExit: { showPlayersPopover = false }
+                        )
+                        .padding(.vertical, 22)  // extra vertical padding requested
+                        .padding(.horizontal, 18)
+                    }
+                    // Reasonable size for iPadOS popover, scroll when needed
+                    .frame(idealWidth: 380, maxWidth: 440, maxHeight: 460)
+                }
+                .padding(.horizontal)
+                .padding(.bottom, 6)
+            }
+            .padding(.bottom, 6)
+
+            if showDuplicatesOnly {
+                // Grouped list by duplicate name
+                List(selection: $selection) {
+                    if duplicateGroups.isEmpty {
+                        Text("No duplicate names found.")
+                            .foregroundColor(.secondary)
+                    } else {
+                        ForEach(duplicateGroups, id: \.name) { group in
+                            Section(header: Text(group.name).font(.headline)) {
+                                ForEach(group.players) { player in
+                                    playerRow(for: player)
+                                }
+                                .onDelete { idx in
+                                    let ids = idx.map { group.players[$0].id }
+                                    for id in ids {
+                                        if let p = statisticsManager.players.first(where: { $0.id == id }) {
+                                            statisticsManager.removePlayer(p)
+                                        }
                                     }
                                 }
                             }
                         }
-                        Spacer()
-                        Text("Score: \(player.score)")
-                            .font(.title3.bold())
-                        Button {
-                            selectedPlayer = player
-                            playerEditDetent = .large
-                            showEditSheet = true
-                        } label: {
-                            Image(systemName: "pencil")
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.leading, 8)
                     }
-                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                        Button(role: .destructive) {
-                            statisticsManager.removePlayer(player)
-                        } label: {
-                            Label("Delete", systemImage: "trash")
+                }
+                .environment(\.editMode, .constant(isEditing ? .active : .inactive))
+                .toolbar {
+                    bottomToolbar
+                }
+            } else {
+                // Flat list when not focusing on duplicates
+                List(selection: $selection) {
+                    ForEach(sortedPlayers) { player in
+                        playerRow(for: player)
+                    }
+                    .onDelete { idx in
+                        let ids = idx.map { sortedPlayers[$0].id }
+                        for id in ids {
+                            if let p = statisticsManager.players.first(where: { $0.id == id }) {
+                                statisticsManager.removePlayer(p)
+                            }
                         }
                     }
                 }
-                .onDelete { idx in
-                    let ids = idx.map { sortedPlayers[$0].id }
-                    for id in ids {
-                        if let p = statisticsManager.players.first(where: { $0.id == id }) {
-                            statisticsManager.removePlayer(p)
-                        }
-                    }
-                }
-            }
-            .environment(\.editMode, .constant(isEditing ? .active : .inactive))
-            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .automatic))
-            .toolbar {
-                ToolbarItemGroup(placement: .bottomBar) {
-                    Button {
-                        isEditing.toggle()
-                    } label: {
-                        Label(isEditing ? "Done" : "Select", systemImage: isEditing ? "checkmark.circle" : "checkmark.circle.badge.plus")
-                    }
-                    Spacer()
-                    Button {
-                        deleteSelection()
-                    } label: {
-                        Label("Delete Selected", systemImage: "trash")
-                    }
-                    .disabled(selection.isEmpty)
+                .environment(\.editMode, .constant(isEditing ? .active : .inactive))
+                .toolbar {
+                    bottomToolbar
                 }
             }
         }
-        .sheet(isPresented: $showEditSheet) {
-            if let player = selectedPlayer {
-                PlayerEditSheet(player: player, onSave: { updated in
-                    statisticsManager.updatePlayer(updated)
-                    showEditSheet = false
-                }, onCancel: {
-                    showEditSheet = false
-                })
-                .presentationDetents([.medium, .large], selection: $playerEditDetent)
-                .presentationCornerRadius(24)
-                .presentationBackground(.thinMaterial)
-                .presentationDragIndicator(.visible)
-                .onAppear { playerEditDetent = .large }
+        // Present sheet using Identifiable binding so content always matches selected player
+        .sheet(item: $selectedPlayer, onDismiss: {
+            playerEditDetent = .large
+        }) { player in
+            PlayerEditSheet(player: player, onSave: { updated in
+                statisticsManager.updatePlayer(updated)
+                selectedPlayer = nil
+            }, onCancel: {
+                selectedPlayer = nil
+            })
+            .presentationDetents([.medium, .large], selection: $playerEditDetent)
+            .presentationCornerRadius(24)
+            .presentationBackground(.thinMaterial)
+            .presentationDragIndicator(.visible)
+            .onAppear { playerEditDetent = .large }
+        }
+    }
+
+    // MARK: - Bottom toolbar with a single, tidy Sort & Filter menu
+    @ToolbarContentBuilder
+    private var bottomToolbar: some ToolbarContent {
+        ToolbarItemGroup(placement: .bottomBar) {
+            Button {
+                isEditing.toggle()
+            } label: {
+                Label(isEditing ? "Done" : "Select", systemImage: isEditing ? "checkmark.circle" : "checkmark.circle.badge.plus")
+            }
+
+            Spacer()
+
+            Menu {
+                // Sort picker
+                Picker("Sort by", selection: $sortMode) {
+                    Label("Most Recent", systemImage: "clock.arrow.circlepath").tag(SortMode.mostRecent)
+                    Label("Oldest", systemImage: "clock").tag(SortMode.oldest)
+                    Divider()
+                    Label("First Name", systemImage: "textformat.abc").tag(SortMode.firstName)
+                    Label("Last Name", systemImage: "textformat.abc.dottedunderline").tag(SortMode.lastName)
+                    Label("Score", systemImage: "rosette").tag(SortMode.score)
+                    Label("Time", systemImage: "timer").tag(SortMode.timeTaken)
+                }
+
+                // Mode filter submenu
+                Menu("Mode") {
+                    Picker("Mode", selection: $modeFilter) {
+                        Text("All").tag(ModeFilter.all)
+                        Text("Party").tag(ModeFilter.party)
+                        Text("Stage").tag(ModeFilter.stage)
+                    }
+                }
+
+                // Duplicates toggle
+                Toggle(isOn: $showDuplicatesOnly) {
+                    Label("Show Duplicates", systemImage: "rectangle.3.group.bubble.left")
+                }
+
+                // Reset all filters action (secondary access point)
+                Button {
+                    resetAllFilters()
+                } label: {
+                    Label("Reset All Filters", systemImage: "arrow.counterclockwise")
+                }
+            } label: {
+                Label("Sort & Filter", systemImage: "line.3.horizontal.decrease.circle")
+            }
+
+            Button {
+                deleteSelection()
+            } label: {
+                Label("Delete Selected", systemImage: "trash")
+            }
+            .disabled(selection.isEmpty)
+        }
+    }
+
+    // MARK: - Row View
+    @ViewBuilder
+    private func playerRow(for player: Player) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(player.firstName) \(player.lastName)")
+                    .font(.headline)
+                if player.lastPlayedAt != nil || player.lastMode != nil {
+                    HStack(spacing: 8) {
+                        if let mode = player.lastMode {
+                            Label(mode, systemImage: "gamecontroller")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                        if let date = player.lastPlayedAt {
+                            Label(date.formatted(date: .abbreviated, time: .shortened), systemImage: "calendar")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                }
+                if let time = player.timeTaken {
+                    Text("Time: \(String(format: "%.1f", time))s")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                }
+                if !player.correctAnswers.isEmpty || !player.incorrectAnswers.isEmpty {
+                    HStack(spacing: 6) {
+                        if !player.correctAnswers.isEmpty {
+                            Text("Correct: \(player.correctAnswers.count)")
+                                .font(.caption2)
+                                .foregroundColor(.green)
+                        }
+                        if !player.incorrectAnswers.isEmpty {
+                            Text("Incorrect: \(player.incorrectAnswers.count)")
+                                .font(.caption2)
+                                .foregroundColor(.red)
+                        }
+                    }
+                }
+            }
+            Spacer()
+            Text("Score: \(player.score)")
+                .font(.title3.bold())
+            Button {
+                selectedPlayer = player
+                playerEditDetent = .large
+            } label: {
+                Image(systemName: "pencil")
+            }
+            .buttonStyle(.plain)
+            .padding(.leading, 8)
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button(role: .destructive) {
+                statisticsManager.removePlayer(player)
+            } label: {
+                Label("Delete", systemImage: "trash")
             }
         }
     }
@@ -174,6 +423,281 @@ struct PlayersView: View {
         case .lastName: return "Last Name"
         case .score: return "Score"
         case .timeTaken: return "Time"
+        case .mostRecent: return "Most Recent"
+        case .oldest: return "Oldest"
+        }
+    }
+}
+
+private struct FiltersSummaryView<ModeContent: View, SortContent: View, PlayersContent: View>: View {
+    let modeText: String
+    let sortText: String
+    let duplicatesText: String
+    let searchText: String?
+    let countText: String
+
+    // Each chip controls its own popover
+    @Binding var isModePopoverPresented: Bool
+    @Binding var isSortPopoverPresented: Bool
+    @Binding var isPlayersPopoverPresented: Bool
+
+    // Popover contents provided by parent (so bindings live in parent)
+    let modeContent: () -> ModeContent
+    let sortContent: () -> SortContent
+    let playersContent: () -> PlayersContent
+
+    // Local trigger to open the Players popover from other buttons (search chip, count)
+    @State private var openPlayersFromOtherButton = false
+
+    init(
+        modeText: String,
+        sortText: String,
+        duplicatesText: String,
+        searchText: String?,
+        countText: String,
+        isModePopoverPresented: Binding<Bool>,
+        isSortPopoverPresented: Binding<Bool>,
+        isPlayersPopoverPresented: Binding<Bool>,
+        @ViewBuilder modeContent: @escaping () -> ModeContent,
+        @ViewBuilder sortContent: @escaping () -> SortContent,
+        @ViewBuilder playersContent: @escaping () -> PlayersContent
+    ) {
+        self.modeText = modeText
+        self.sortText = sortText
+        self.duplicatesText = duplicatesText
+        self.searchText = searchText
+        self.countText = countText
+        self._isModePopoverPresented = isModePopoverPresented
+        self._isSortPopoverPresented = isSortPopoverPresented
+        self._isPlayersPopoverPresented = isPlayersPopoverPresented
+        self.modeContent = modeContent
+        self.sortContent = sortContent
+        self.playersContent = playersContent
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            // Left cluster: chips
+            HStack(spacing: 8) {
+                // Mode chip + its ONLY popover
+                Button {
+                    isModePopoverPresented = true
+                } label: {
+                    SummaryChip(text: modeText, icon: "gamecontroller")
+                }
+                .buttonStyle(.plain)
+                .popover(isPresented: $isModePopoverPresented, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
+                    modeContent()
+                }
+
+                // Sort chip + its ONLY popover
+                Button {
+                    isSortPopoverPresented = true
+                } label: {
+                    SummaryChip(text: sortText, icon: "arrow.up.arrow.down")
+                }
+                .buttonStyle(.plain)
+                .popover(isPresented: $isSortPopoverPresented, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
+                    sortContent()
+                }
+
+                // All Players chip + its ONLY popover
+                Button {
+                    isPlayersPopoverPresented = true
+                } label: {
+                    SummaryChip(text: duplicatesText, icon: "rectangle.3.group.bubble.left")
+                }
+                .buttonStyle(.plain)
+                .popover(isPresented: $isPlayersPopoverPresented, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
+                    playersContent()
+                }
+
+                // Optional search chip — route to the same All Players popover (do NOT attach another popover here)
+                if let search = searchText {
+                    Button {
+                        // Open the All Players popover that lives on the All Players chip
+                        openPlayersFromOtherButton = true
+                    } label: {
+                        SummaryChip(text: search, icon: "magnifyingglass")
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onChange(of: openPlayersFromOtherButton) { value in
+                if value {
+                    isPlayersPopoverPresented = true
+                    // reset local trigger
+                    DispatchQueue.main.async { openPlayersFromOtherButton = false }
+                }
+            }
+
+            // Right: count + chevron — also route to All Players popover
+            Button {
+                openPlayersFromOtherButton = true
+            } label: {
+                HStack(spacing: 6) {
+                    Text(countText)
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(.secondary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(Color(.secondarySystemBackground))
+                        )
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption.bold())
+                        .foregroundColor(.secondary)
+                        .padding(.trailing, 2)
+                }
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(.ultraThinMaterial)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(.white.opacity(0.08))
+        )
+        .shadow(color: .black.opacity(0.06), radius: 4, y: 2)
+        .accessibilityLabel("Show sort and filter options")
+    }
+}
+
+private struct SummaryChip: View {
+    let text: String
+    let icon: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.caption)
+            Text(text)
+                .font(.caption.weight(.semibold))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(
+            Capsule(style: .continuous)
+                .fill(Color(.secondarySystemBackground))
+        )
+        .overlay(
+            Capsule(style: .continuous)
+                .strokeBorder(.white.opacity(0.08))
+        )
+        .foregroundColor(.secondary)
+    }
+}
+
+private struct SortOnlyPanel: View {
+    @Binding var sortMode: PlayersView.SortMode
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Sort")
+                .font(.headline)
+            Picker("Sort by", selection: $sortMode) {
+                Text("Most Recent").tag(PlayersView.SortMode.mostRecent)
+                Text("Oldest").tag(PlayersView.SortMode.oldest)
+                Text("First Name").tag(PlayersView.SortMode.firstName)
+                Text("Last Name").tag(PlayersView.SortMode.lastName)
+                Text("Score").tag(PlayersView.SortMode.score)
+                Text("Time").tag(PlayersView.SortMode.timeTaken)
+            }
+            .pickerStyle(.inline)
+        }
+    }
+}
+
+private struct ModeOnlyPanel: View {
+    @Binding var modeFilter: PlayersView.ModeFilter
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Mode")
+                .font(.headline)
+            Picker("Mode", selection: $modeFilter) {
+                ForEach(PlayersView.ModeFilter.allCases) { filter in
+                    Text(filter.rawValue).tag(filter)
+                }
+            }
+            .pickerStyle(.inline)
+        }
+    }
+}
+
+// PlayersPanel: presented from "All Players" chip (and the count/search button)
+// Adds extra vertical padding and includes Reset All + Exit layout as requested.
+private struct PlayersPanel: View {
+    @Binding var sortMode: PlayersView.SortMode
+    @Binding var modeFilter: PlayersView.ModeFilter
+    @Binding var showDuplicatesOnly: Bool
+
+    var onResetAll: () -> Void
+    var onExit: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Players")
+                .font(.headline)
+
+            // Duplicate toggle
+            Toggle(isOn: $showDuplicatesOnly) {
+                Label("Show duplicate names", systemImage: "rectangle.3.group.bubble.left")
+            }
+            .toggleStyle(.switch)
+
+            // Sorting group
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Sort by")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                Picker("Sort by", selection: $sortMode) {
+                    Text("Most Recent").tag(PlayersView.SortMode.mostRecent)
+                    Text("Oldest").tag(PlayersView.SortMode.oldest)
+                    Text("First Name").tag(PlayersView.SortMode.firstName)
+                    Text("Last Name").tag(PlayersView.SortMode.lastName)
+                    Text("Score").tag(PlayersView.SortMode.score)
+                    Text("Time").tag(PlayersView.SortMode.timeTaken)
+                }
+                .pickerStyle(.segmented)
+            }
+
+            // Mode group
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Mode")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                Picker("Mode", selection: $modeFilter) {
+                    ForEach(PlayersView.ModeFilter.allCases) { filter in
+                        Text(filter.rawValue).tag(filter)
+                    }
+                }
+                .pickerStyle(.segmented)
+            }
+
+            // Reset All button
+            Button {
+                onResetAll()
+            } label: {
+                Label("Reset All Filters", systemImage: "arrow.counterclockwise")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+
+            // Push Exit to the bottom of the panel content area
+            Spacer(minLength: 6)
+
+            Button {
+                onExit()
+            } label: {
+                Label("Exit", systemImage: "chevron.down.circle")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.accentColor)
         }
     }
 }

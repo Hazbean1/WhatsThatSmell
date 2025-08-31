@@ -151,11 +151,10 @@ struct AdminView: View {
         Menu {
             switch selection {
             case .gameSetup:
-                // Not used because contextualControls returns the Save button instead
                 EmptyView()
             case .players:
-                Button("Sort by First Name") { /* handled in PlayersView */ }
-                Button("Sort by Last Name") { /* handled in PlayersView */ }
+                // Removed per request: no Actions menu for Players
+                EmptyView()
             case .winners:
                 Button("Clear Winners") { /* WinnersView manages its own state */ }
             case .statistics:
@@ -172,10 +171,15 @@ struct AdminView: View {
                     .keyboardShortcut("t", modifiers: [.command])
             }
         } label: {
-            Label("Actions", systemImage: "ellipsis.circle")
+            // Hide the button entirely when selection is .players
+            if selection == .players {
+                EmptyView()
+            } else {
+                Label("Actions", systemImage: "ellipsis.circle")
+            }
         }
         .buttonStyle(.bordered)
-        .padding(.leading, 12)
+        .padding(.leading, selection == .players ? 0 : 12)
     }
 
     private func sidebarButton(for section: AdminSection, compact: Bool) -> some View {
