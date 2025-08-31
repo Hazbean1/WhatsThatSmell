@@ -80,6 +80,7 @@ struct PlayersView: View {
         case .lastName:
             return dedupedFilteredPlayers.sorted { $0.lastName.localizedCaseInsensitiveCompare($1.lastName) == .orderedAscending }
         case .score:
+            // Keep using stored score order; visual score equals correct count per requirements
             return dedupedFilteredPlayers.sorted { $0.score > $1.score }
         case .timeTaken:
             return dedupedFilteredPlayers.sorted { ($0.timeTaken ?? .greatestFiniteMagnitude) < ($1.timeTaken ?? .greatestFiniteMagnitude) }
@@ -137,15 +138,14 @@ struct PlayersView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Header spacing is controlled inside AdminPageHeader (top/side), bottom gap via bottomPadding
+            // Header (AdminPageHeader manages consistent spacing in the component)
             AdminPageHeader(
                 icon: "person.3",
                 title: "Players",
                 description: "View and manage game players. Sort, edit, or review scores."
             )
-            .frame(maxWidth: .infinity, alignment: .leading)
 
-            // Search field and filters stack
+            // Search field and filters
             VStack(spacing: 10) {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").foregroundColor(.secondary)
@@ -178,7 +178,6 @@ struct PlayersView: View {
                 )
                 .padding(.horizontal)
 
-                // Summary row with per-chip popovers anchored to a single view per Bool
                 FiltersSummaryView(
                     modeText: summaryModeText,
                     sortText: summarySortText,
@@ -189,19 +188,16 @@ struct PlayersView: View {
                     isSortPopoverPresented: $showSortPopover,
                     isPlayersPopoverPresented: $showPlayersPopover
                 ) {
-                    // Mode Popover Content
                     ModeOnlyPanel(modeFilter: $modeFilter)
                         .padding(.vertical, 16)
                         .padding(.horizontal, 16)
                         .frame(minWidth: 300)
                 } sortContent: {
-                    // Sort Popover Content
                     SortOnlyPanel(sortMode: $sortMode)
                         .padding(.vertical, 16)
                         .padding(.horizontal, 16)
                         .frame(minWidth: 320)
                 } playersContent: {
-                    // Players (All Players) Popover Content with extra vertical padding and Reset/Exit
                     ScrollView {
                         PlayersPanel(
                             sortMode: $sortMode,
@@ -210,10 +206,9 @@ struct PlayersView: View {
                             onResetAll: { resetAllFilters() },
                             onExit: { showPlayersPopover = false }
                         )
-                        .padding(.vertical, 22)  // extra vertical padding requested
+                        .padding(.vertical, 22)
                         .padding(.horizontal, 18)
                     }
-                    // Reasonable size for iPadOS popover, scroll when needed
                     .frame(idealWidth: 380, maxWidth: 440, maxHeight: 460)
                 }
                 .padding(.horizontal)
@@ -221,12 +216,13 @@ struct PlayersView: View {
             }
             .padding(.bottom, 6)
 
+            // Lists
             if showDuplicatesOnly {
-                // Grouped list by duplicate name
                 List(selection: $selection) {
                     if duplicateGroups.isEmpty {
                         Text("No duplicate names found.")
                             .foregroundColor(.secondary)
+                            .listRowBackground(Color.clear)
                     } else {
                         ForEach(duplicateGroups, id: \.name) { group in
                             Section(header: Text(group.name).font(.headline)) {
@@ -246,14 +242,11 @@ struct PlayersView: View {
                     }
                 }
                 .listStyle(.insetGrouped)
-                .scrollContentBackground(.hidden) // remove grey list background
-                .background(Color.clear)          // ensure transparency
+                .scrollContentBackground(.hidden)
+                .background(Color.clear)
                 .environment(\.editMode, .constant(isEditing ? .active : .inactive))
-                .toolbar {
-                    bottomToolbar
-                }
+                .toolbar { bottomToolbar }
             } else {
-                // Flat list when not focusing on duplicates
                 List(selection: $selection) {
                     ForEach(sortedPlayers) { player in
                         playerRow(for: player)
@@ -267,16 +260,14 @@ struct PlayersView: View {
                         }
                     }
                 }
-                .listStyle(.plain)                 // plain style blends better
-                .scrollContentBackground(.hidden)  // remove grey list background
-                .background(Color.clear)           // ensure transparency
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .background(Color.clear)
                 .environment(\.editMode, .constant(isEditing ? .active : .inactive))
-                .toolbar {
-                    bottomToolbar
-                }
+                .toolbar { bottomToolbar }
             }
         }
-        // Present sheet using Identifiable binding so content always matches selected player
+        // Player edit sheet
         .sheet(item: $selectedPlayer, onDismiss: {
             playerEditDetent = .large
         }) { player in
@@ -354,55 +345,30 @@ struct PlayersView: View {
     // MARK: - Row View
     @ViewBuilder
     private func playerRow(for player: Player) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("\(player.firstName) \(player.lastName)")
-                    .font(.headline)
-                if player.lastPlayedAt != nil || player.lastMode != nil {
-                    HStack(spacing: 8) {
-                        if let mode = player.lastMode {
-                            Label(mode, systemImage: "gamecontroller")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                        if let date = player.lastPlayedAt {
-                            Label(date.formatted(date: .abbreviated, time: .shortened), systemImage: "calendar")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                    }
-                }
-                if let time = player.timeTaken {
-                    Text("Time: \(String(format: "%.1f", time))s")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                }
-                if !player.correctAnswers.isEmpty || !player.incorrectAnswers.isEmpty {
-                    HStack(spacing: 6) {
-                        if !player.correctAnswers.isEmpty {
-                            Text("Correct: \(player.correctAnswers.count)")
-                                .font(.caption2)
-                                .foregroundColor(.green)
-                        }
-                        if !player.incorrectAnswers.isEmpty {
-                            Text("Incorrect: \(player.incorrectAnswers.count)")
-                                .font(.caption2)
-                                .foregroundColor(.red)
-                        }
-                    }
-                }
+        PlayerRowView(
+            player: player,
+            onEdit: {
+                selectedPlayer = player
+                playerEditDetent = .large
+            },
+            onDelete: {
+                statisticsManager.removePlayer(player)
             }
-            Spacer()
-            Text("Score: \(player.score)")
-                .font(.title3.bold())
+        )
+        .listRowBackground(Color.clear)
+        .contentShape(Rectangle())
+        .contextMenu {
             Button {
                 selectedPlayer = player
                 playerEditDetent = .large
             } label: {
-                Image(systemName: "pencil")
+                Label("Edit", systemImage: "pencil")
             }
-            .buttonStyle(.plain)
-            .padding(.leading, 8)
+            Button(role: .destructive) {
+                statisticsManager.removePlayer(player)
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button(role: .destructive) {
@@ -435,167 +401,133 @@ struct PlayersView: View {
     }
 }
 
-private struct FiltersSummaryView<ModeContent: View, SortContent: View, PlayersContent: View>: View {
-    let modeText: String
-    let sortText: String
-    let duplicatesText: String
-    let searchText: String?
-    let countText: String
+// MARK: - Single-line compact Player Row with aligned columns
 
-    // Each chip controls its own popover
-    @Binding var isModePopoverPresented: Bool
-    @Binding var isSortPopoverPresented: Bool
-    @Binding var isPlayersPopoverPresented: Bool
+private struct PlayerRowView: View {
+    let player: Player
+    var onEdit: () -> Void
+    var onDelete: () -> Void
 
-    // Popover contents provided by parent (so bindings live in parent)
-    let modeContent: () -> ModeContent
-    let sortContent: () -> SortContent
-    let playersContent: () -> PlayersContent
+    // Fixed widths to align columns across rows (tweak as needed)
+    private let nameColumnMinWidth: CGFloat = 220
+    private let nameColumnMaxWidth: CGFloat = 380
+    private let modeColumnWidth: CGFloat = 28
+    private let timeColumnWidth: CGFloat = 86
+    private let incorrectColumnWidth: CGFloat = 64
+    private let correctColumnWidth: CGFloat = 64
+    private let editColumnWidth: CGFloat = 28
 
-    // Local trigger to open the Players popover from other buttons (search chip, count)
-    @State private var openPlayersFromOtherButton = false
+    private var correctCount: Int { player.correctAnswers.count }
+    private var incorrectCount: Int { player.incorrectAnswers.count }
 
-    init(
-        modeText: String,
-        sortText: String,
-        duplicatesText: String,
-        searchText: String?,
-        countText: String,
-        isModePopoverPresented: Binding<Bool>,
-        isSortPopoverPresented: Binding<Bool>,
-        isPlayersPopoverPresented: Binding<Bool>,
-        @ViewBuilder modeContent: @escaping () -> ModeContent,
-        @ViewBuilder sortContent: @escaping () -> SortContent,
-        @ViewBuilder playersContent: @escaping () -> PlayersContent
-    ) {
-        self.modeText = modeText
-        self.sortText = sortText
-        self.duplicatesText = duplicatesText
-        self.searchText = searchText
-        self.countText = countText
-        self._isModePopoverPresented = isModePopoverPresented
-        self._isSortPopoverPresented = isSortPopoverPresented
-        self._isPlayersPopoverPresented = isPlayersPopoverPresented
-        self.modeContent = modeContent
-        self.sortContent = sortContent
-        self.playersContent = playersContent
+    private var timeText: String? {
+        guard let t = player.timeTaken else { return nil }
+        return String(format: "%.1fs", t)
+    }
+
+    private var modeIconName: String? {
+        guard let mode = player.lastMode?.lowercased() else { return nil }
+        switch mode {
+        case "stage": return "theatermasks"
+        case "party": return "music.mic"
+        default: return nil
+        }
     }
 
     var body: some View {
-        HStack(spacing: 10) {
-            // Left cluster: chips
-            HStack(spacing: 8) {
-                // Mode chip + its ONLY popover
-                Button {
-                    isModePopoverPresented = true
-                } label: {
-                    SummaryChip(text: modeText, icon: "gamecontroller")
-                }
-                .buttonStyle(.plain)
-                .popover(isPresented: $isModePopoverPresented, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
-                    modeContent()
-                }
+        HStack(spacing: 12) {
+            // Name column (explicit .primary to avoid selection color changes)
+            Text("\(player.firstName) \(player.lastName)")
+                .font(.headline)
+                .foregroundColor(.primary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(minWidth: nameColumnMinWidth, maxWidth: nameColumnMaxWidth, alignment: .leading)
 
-                // Sort chip + its ONLY popover
-                Button {
-                    isSortPopoverPresented = true
-                } label: {
-                    SummaryChip(text: sortText, icon: "arrow.up.arrow.down")
+            // Mode icon column (fixed width to keep alignment)
+            Group {
+                if let icon = modeIconName {
+                    Image(systemName: icon)
+                        .foregroundColor(.accentColor)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                } else {
+                    Color.clear.frame(maxWidth: .infinity, alignment: .center)
                 }
-                .buttonStyle(.plain)
-                .popover(isPresented: $isSortPopoverPresented, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
-                    sortContent()
-                }
+            }
+            .frame(width: modeColumnWidth, alignment: .center)
 
-                // All Players chip + its ONLY popover
-                Button {
-                    isPlayersPopoverPresented = true
-                } label: {
-                    SummaryChip(text: duplicatesText, icon: "rectangle.3.group.bubble.left")
-                }
-                .buttonStyle(.plain)
-                .popover(isPresented: $isPlayersPopoverPresented, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
-                    playersContent()
-                }
-
-                // Optional search chip — route to the same All Players popover (do NOT attach another popover here)
-                if let search = searchText {
-                    Button {
-                        // Open the All Players popover that lives on the All Players chip
-                        openPlayersFromOtherButton = true
-                    } label: {
-                        SummaryChip(text: search, icon: "magnifyingglass")
+            // Time column (fixed width)
+            Group {
+                if let t = timeText {
+                    HStack(spacing: 4) {
+                        Image(systemName: "timer")
+                            .foregroundColor(.secondary)
+                        Text(t)
+                            .foregroundColor(.secondary)
+                            .font(.subheadline)
                     }
-                    .buttonStyle(.plain)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    // keep alignment
+                    Color.clear.frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .onChange(of: openPlayersFromOtherButton) { value in
-                if value {
-                    isPlayersPopoverPresented = true
-                    // reset local trigger
-                    DispatchQueue.main.async { openPlayersFromOtherButton = false }
-                }
-            }
+            .frame(width: timeColumnWidth, alignment: .leading)
 
-            // Right: count + chevron — also route to All Players popover
-            Button {
-                openPlayersFromOtherButton = true
-            } label: {
+            // Incorrect column (cross + number; grey when zero) — appears before correct
+            Group {
                 HStack(spacing: 6) {
-                    Text(countText)
-                        .font(.caption.weight(.semibold))
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(
-                            Capsule(style: .continuous)
-                                .fill(Color(.secondarySystemBackground))
-                        )
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.caption.bold())
-                        .foregroundColor(.secondary)
-                        .padding(.trailing, 2)
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundColor(incorrectCount > 0 ? .red : .gray)
+                    Text("\(incorrectCount)")
+                        .font(.headline)
+                        .foregroundColor(incorrectCount > 0 ? .red : .gray)
+                        .lineLimit(1)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(width: incorrectColumnWidth, alignment: .leading)
+
+            // Correct column (tick + number; grey when zero)
+            Group {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundColor(correctCount > 0 ? .green : .gray)
+                    Text("\(correctCount)")
+                        .font(.headline)
+                        .foregroundColor(correctCount > 0 ? .green : .gray)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(width: correctColumnWidth, alignment: .leading)
+
+            Spacer(minLength: 6)
+
+            // Edit column (does not change color on selection)
+            Button(action: onEdit) {
+                Image(systemName: "pencil")
+                    .font(.body)
+                    .foregroundColor(.primary)
             }
             .buttonStyle(.plain)
+            .frame(width: editColumnWidth, alignment: .trailing)
+            .accessibilityLabel("Edit player")
         }
-        .padding(10)
+        .padding(.vertical, 6)
+        .padding(.horizontal, 10)
         .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(.ultraThinMaterial)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(.white.opacity(0.08))
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(.white.opacity(0.06))
         )
-        .shadow(color: .black.opacity(0.06), radius: 4, y: 2)
-        .accessibilityLabel("Show sort and filter options")
-    }
-}
-
-private struct SummaryChip: View {
-    let text: String
-    let icon: String
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: icon)
-                .font(.caption)
-            Text(text)
-                .font(.caption.weight(.semibold))
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(
-            Capsule(style: .continuous)
-                .fill(Color(.secondarySystemBackground))
-        )
-        .overlay(
-            Capsule(style: .continuous)
-                .strokeBorder(.white.opacity(0.08))
-        )
-        .foregroundColor(.secondary)
+        .shadow(color: .black.opacity(0.04), radius: 2, y: 1)
     }
 }
 
@@ -635,7 +567,6 @@ private struct ModeOnlyPanel: View {
 }
 
 // PlayersPanel: presented from "All Players" chip (and the count/search button)
-// Adds extra vertical padding and includes Reset All + Exit layout as requested.
 private struct PlayersPanel: View {
     @Binding var sortMode: PlayersView.SortMode
     @Binding var modeFilter: PlayersView.ModeFilter
@@ -693,7 +624,6 @@ private struct PlayersPanel: View {
             }
             .buttonStyle(.bordered)
 
-            // Push Exit to the bottom of the panel content area
             Spacer(minLength: 6)
 
             Button {
@@ -705,6 +635,151 @@ private struct PlayersPanel: View {
             .buttonStyle(.borderedProminent)
             .tint(.accentColor)
         }
+    }
+}
+
+private struct SummaryChip: View {
+    let text: String
+    let icon: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.caption)
+            Text(text)
+                .font(.caption.weight(.semibold))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(
+            Capsule(style: .continuous)
+                .fill(Color(.secondarySystemBackground))
+        )
+        .overlay(
+            Capsule(style: .continuous)
+                .strokeBorder(.white.opacity(0.08))
+        )
+        .foregroundColor(.secondary)
+    }
+}
+
+private struct FiltersSummaryView<ModeContent: View, SortContent: View, PlayersContent: View>: View {
+    let modeText: String
+    let sortText: String
+    let duplicatesText: String
+    let searchText: String?
+    let countText: String
+
+    @Binding var isModePopoverPresented: Bool
+    @Binding var isSortPopoverPresented: Bool
+    @Binding var isPlayersPopoverPresented: Bool
+
+    let modeContent: () -> ModeContent
+    let sortContent: () -> SortContent
+    let playersContent: () -> PlayersContent
+
+    @State private var openPlayersFromOtherButton = false
+
+    init(
+        modeText: String,
+        sortText: String,
+        duplicatesText: String,
+        searchText: String?,
+        countText: String,
+        isModePopoverPresented: Binding<Bool>,
+        isSortPopoverPresented: Binding<Bool>,
+        isPlayersPopoverPresented: Binding<Bool>,
+        @ViewBuilder modeContent: @escaping () -> ModeContent,
+        @ViewBuilder sortContent: @escaping () -> SortContent,
+        @ViewBuilder playersContent: @escaping () -> PlayersContent
+    ) {
+        self.modeText = modeText
+        self.sortText = sortText
+        self.duplicatesText = duplicatesText
+        self.searchText = searchText
+        self.countText = countText
+        self._isModePopoverPresented = isModePopoverPresented
+        self._isSortPopoverPresented = isSortPopoverPresented
+        self._isPlayersPopoverPresented = isPlayersPopoverPresented
+        self.modeContent = modeContent
+        self.sortContent = sortContent
+        self.playersContent = playersContent
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Button { isModePopoverPresented = true } label: {
+                    SummaryChip(text: modeText, icon: "gamecontroller")
+                }
+                .buttonStyle(.plain)
+                .popover(isPresented: $isModePopoverPresented, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
+                    modeContent()
+                }
+
+                Button { isSortPopoverPresented = true } label: {
+                    SummaryChip(text: sortText, icon: "arrow.up.arrow.down")
+                }
+                .buttonStyle(.plain)
+                .popover(isPresented: $isSortPopoverPresented, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
+                    sortContent()
+                }
+
+                Button { isPlayersPopoverPresented = true } label: {
+                    SummaryChip(text: duplicatesText, icon: "rectangle.3.group.bubble.left")
+                }
+                .buttonStyle(.plain)
+                .popover(isPresented: $isPlayersPopoverPresented, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
+                    playersContent()
+                }
+
+                if let search = searchText {
+                    Button {
+                        openPlayersFromOtherButton = true
+                    } label: {
+                        SummaryChip(text: search, icon: "magnifyingglass")
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onChange(of: openPlayersFromOtherButton) { value in
+                if value {
+                    isPlayersPopoverPresented = true
+                    DispatchQueue.main.async { openPlayersFromOtherButton = false }
+                }
+            }
+
+            Button { openPlayersFromOtherButton = true } label: {
+                HStack(spacing: 6) {
+                    Text(countText)
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(.secondary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(Color(.secondarySystemBackground))
+                        )
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption.bold())
+                        .foregroundColor(.secondary)
+                        .padding(.trailing, 2)
+                }
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(.ultraThinMaterial)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(.white.opacity(0.08))
+        )
+        .shadow(color: .black.opacity(0.06), radius: 4, y: 2)
+        .accessibilityLabel("Show sort and filter options")
     }
 }
 
@@ -721,13 +796,14 @@ struct PlayerEditSheet: View {
                     TextField("Last Name", text: $player.lastName)
                 }
                 Section(header: Text("Score & Time")) {
+                    // Score is stored; visual score is derived from correct count in the list
                     Stepper(value: $player.score, in: 0...1000) {
                         Text("Score: \(player.score)")
                     }
                     TextField("Time Taken (seconds)", value: $player.timeTaken, format: .number)
                         .keyboardType(.decimalPad)
                 }
-                Section(header: Text("Correct Answers (comma separated)")) {
+                Section(header: Text("Correct Answers (comma separated))")) {
                     TextField("Correct Answers", text: Binding(
                         get: { player.correctAnswers.joined(separator: ", ") },
                         set: { player.correctAnswers = $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } }
