@@ -28,6 +28,15 @@ struct GameSetupView: View {
     // Add ride sheet detent
     @State private var addRideDetent: PresentationDetent = .large
 
+    // Selection affordances for cards in setup
+    @State private var selectedBoxID: UUID? = nil
+    @State private var selectedRideID: UUID? = nil
+
+    // Shared card sizing tuned to match gameplay defaults
+    private let cardHeight: CGFloat = 180
+    private let cardWidth: CGFloat = 140
+    private let cardCornerRadius: CGFloat = 24
+
     var body: some View {
         ScrollView(.vertical) {
             VStack(spacing: 16) {
@@ -44,17 +53,24 @@ struct GameSetupView: View {
                     tieBreakerCorrectAnswerText: $tieBreakerCorrectAnswerText
                 )
 
-                SetupScentBoxesSection(
+                // Card-based boxes section (drag a ride card to set correct answer)
+                SetupScentBoxesCardsSection(
                     scentBoxes: $scentBoxes,
                     rideChoices: rideLogos,
+                    selectedBoxID: $selectedBoxID,
                     onReorderTapped: { showReorderSheet = true },
                     onAddBox: addBox,
                     onDeleteBox: deleteBox(at:),
-                    onDuplicateBox: duplicateBox(at:)
+                    onDuplicateBox: duplicateBox(at:),
+                    cardHeight: cardHeight,
+                    cardWidth: cardWidth,
+                    cardCornerRadius: cardCornerRadius
                 )
 
-                SetupRideLogosSection(
+                // Card-based rides section (draggable cards with inline edit controls)
+                SetupRideLogosCardsSection(
                     rideLogos: $rideLogos,
+                    selectedRideID: $selectedRideID,
                     onChangeImage: { idx in
                         imagePickerTargetIndex = idx
                         showAssetPickerDialog = true
@@ -62,7 +78,10 @@ struct GameSetupView: View {
                     onAddRide: { showAddRideSheet = true },
                     onDeleteRide: deleteRide(at:),
                     onDuplicateRide: duplicateRide(at:),
-                    onEditRide: { idx in editingRideID = rideLogos[idx].id }
+                    onEditRide: { idx in editingRideID = rideLogos[idx].id },
+                    cardHeight: cardHeight,
+                    cardWidth: cardWidth,
+                    cardCornerRadius: cardCornerRadius
                 )
             }
             .padding(.horizontal)
@@ -237,110 +256,137 @@ private struct TieBreakerSection: View {
     }
 }
 
-// MARK: - Scent Boxes Section
+// MARK: - Scent Boxes Card Section (drag from rides to assign)
 
-private struct SetupScentBoxesSection: View {
+private struct SetupScentBoxesCardsSection: View {
     @Binding var scentBoxes: [ScentBox]
     let rideChoices: [RideLogo]
+
+    @Binding var selectedBoxID: UUID?
 
     var onReorderTapped: () -> Void
     var onAddBox: () -> Void
     var onDeleteBox: (Int) -> Void
     var onDuplicateBox: (Int) -> Void
 
+    let cardHeight: CGFloat
+    let cardWidth: CGFloat
+    let cardCornerRadius: CGFloat
+
     var body: some View {
         AdminCard(title: "Scent Boxes", icon: "shippingbox") {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text("Manage boxes and assign the correct ride for each one.")
+                    Text("Drag a ride onto a box to set its correct answer, or use the menu.")
                         .foregroundColor(.secondary)
                     Spacer()
-                    Button {
-                        onReorderTapped()
-                    } label: {
+                    Button { onReorderTapped() } label: {
                         Label("Reorder", systemImage: "arrow.up.arrow.down")
                     }
                     .buttonStyle(.bordered)
-                    Button {
-                        onAddBox()
-                    } label: {
+                    Button { onAddBox() } label: {
                         Label("Add Box", systemImage: "plus")
                     }
                     .buttonStyle(.borderedProminent)
                 }
-                ForEach(scentBoxes.indices, id: \.self) { idx in
-                    SetupBoxRow(
-                        box: Binding(
-                            get: { scentBoxes[idx] },
-                            set: { scentBoxes[idx] = $0 }
-                        ),
-                        rideChoices: rideChoices,
-                        onDelete: { onDeleteBox(idx) },
-                        onDuplicate: { onDuplicateBox(idx) }
-                    )
-                }
-            }
-        }
-    }
-}
 
-private struct SetupBoxRow: View {
-    @Binding var box: ScentBox
-    let rideChoices: [RideLogo]
-    var onDelete: () -> Void
-    var onDuplicate: () -> Void
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 18) {
+                        ForEach(scentBoxes.indices, id: \.self) { idx in
+                            let box = scentBoxes[idx]
+                            VStack(spacing: 8) {
+                                ZStack {
+                                    ScentBoxCard(
+                                        box: box,
+                                        height: cardHeight,
+                                        width: cardWidth,
+                                        cornerRadius: cardCornerRadius
+                                    )
+                                    // If a correct ride is chosen, show its card inside (as a preview)
+                                    if let rideID = box.correctRideID,
+                                       let ride = rideChoices.first(where: { $0.id == rideID }) {
+                                        RideLogoCard(
+                                            logo: ride,
+                                            height: cardHeight,
+                                            width: cardWidth,
+                                            cornerRadius: cardCornerRadius
+                                        )
+                                        .shadow(color: .black.opacity(0.06), radius: 3, y: 2)
+                                        .allowsHitTesting(false)
+                                    }
+                                }
+                                .contentShape(RoundedRectangle(cornerRadius: cardCornerRadius))
+                                .onTapGesture {
+                                    withAnimation(.easeInOut(duration: 0.2)) {
+                                        selectedBoxID = (selectedBoxID == box.id) ? nil : box.id
+                                    }
+                                }
+                                .modifier(SetupBoxDropTarget(assignToIndex: idx, scentBoxes: $scentBoxes))
 
-    private var selectedRideName: String {
-        if let id = box.correctRideID, let ride = rideChoices.first(where: { $0.id == id }) {
-            return ride.name
-        }
-        return "None"
-    }
+                                // Editable label + per-box menu
+                                HStack(spacing: 8) {
+                                    TextField("Box Label", text: Binding(
+                                        get: { scentBoxes[idx].label },
+                                        set: { scentBoxes[idx].label = $0 }
+                                    ))
+                                    .textFieldStyle(.roundedBorder)
+                                    .frame(width: max(cardWidth, 160))
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                TextField("Box Label", text: $box.label)
-                    .textFieldStyle(.roundedBorder)
-                Spacer()
-                Menu {
-                    Button("Duplicate", action: onDuplicate)
-                    Button("Delete", role: .destructive, action: onDelete)
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .font(.title3)
-                }
-            }
-            HStack(spacing: 10) {
-                Text("Correct Ride")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundColor(.secondary)
-                Spacer()
-                Menu(selectedRideName) {
-                    Button("None") { box.correctRideID = nil }
-                    ForEach(rideChoices) { ride in
-                        Button(ride.name) { box.correctRideID = ride.id }
+                                    Menu {
+                                        // Quick clear
+                                        Button("Set Correct: None") {
+                                            scentBoxes[idx].correctRideID = nil
+                                        }
+                                        // Choose from rides
+                                        ForEach(rideChoices) { ride in
+                                            Button("Set Correct: \(ride.name)") {
+                                                scentBoxes[idx].correctRideID = ride.id
+                                            }
+                                        }
+                                        Divider()
+                                        Button("Duplicate", action: { onDuplicateBox(idx) })
+                                        Button("Delete", role: .destructive, action: { onDeleteBox(idx) })
+                                    } label: {
+                                        Image(systemName: "ellipsis.circle")
+                                            .font(.title3)
+                                    }
+                                }
+                                .frame(width: max(cardWidth, 200))
+                            }
+                        }
                     }
+                    .padding(.vertical, 6)
                 }
-                .buttonStyle(.bordered)
             }
         }
-        .padding(12)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color(.secondarySystemBackground))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(.white.opacity(0.08))
-        )
     }
 }
 
-// MARK: - Ride Logos Section
+// Drag target for assigning correct ride to a box in setup
+private struct SetupBoxDropTarget: ViewModifier {
+    let assignToIndex: Int
+    @Binding var scentBoxes: [ScentBox]
 
-private struct SetupRideLogosSection: View {
+    func body(content: Content) -> some View {
+        if #available(iOS 16.0, *) {
+            content.dropDestination(for: RideCardPayload.self) { items, _ in
+                guard let payload = items.first else { return false }
+                guard scentBoxes.indices.contains(assignToIndex) else { return false }
+                scentBoxes[assignToIndex].correctRideID = payload.id
+                return true
+            }
+        } else {
+            content
+        }
+    }
+}
+
+// MARK: - Ride Logos Card Section
+
+private struct SetupRideLogosCardsSection: View {
     @Binding var rideLogos: [RideLogo]
+
+    @Binding var selectedRideID: UUID?
 
     var onChangeImage: (Int) -> Void
     var onAddRide: () -> Void
@@ -348,11 +394,22 @@ private struct SetupRideLogosSection: View {
     var onDuplicateRide: (Int) -> Void
     var onEditRide: (Int) -> Void
 
+    let cardHeight: CGFloat
+    let cardWidth: CGFloat
+    let cardCornerRadius: CGFloat
+
+    // Simple adaptive columns for iPad
+    private var columns: [GridItem] {
+        [
+            GridItem(.adaptive(minimum: cardWidth + 40, maximum: cardWidth + 80), spacing: 16, alignment: .top)
+        ]
+    }
+
     var body: some View {
         AdminCard(title: "Ride Logos", icon: "photo") {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text("Manage rides and their appearance in the game.")
+                    Text("Manage rides and their appearance. Drag to assign to boxes.")
                         .foregroundColor(.secondary)
                     Spacer()
                     Button(action: onAddRide) {
@@ -360,86 +417,97 @@ private struct SetupRideLogosSection: View {
                     }
                     .buttonStyle(.borderedProminent)
                 }
-                ForEach(rideLogos.indices, id: \.self) { idx in
-                    SetupRideRow(
-                        ride: Binding(
-                            get: { rideLogos[idx] },
-                            set: { rideLogos[idx] = $0 }
-                        ),
-                        onChangeImage: { onChangeImage(idx) },
-                        onDelete: { onDeleteRide(idx) },
-                        onDuplicate: { onDuplicateRide(idx) },
-                        onEdit: { onEditRide(idx) }
-                    )
-                }
-            }
-        }
-    }
-}
 
-private struct SetupRideRow: View {
-    @Binding var ride: RideLogo
+                LazyVGrid(columns: columns, spacing: 18) {
+                    ForEach(rideLogos.indices, id: \.self) { idx in
+                        let ride = rideLogos[idx]
+                        VStack(alignment: .leading, spacing: 10) {
+                            // Draggable ride card
+                            Group {
+                                if #available(iOS 16.0, *) {
+                                    RideLogoCard(
+                                        logo: ride,
+                                        height: cardHeight,
+                                        width: cardWidth,
+                                        cornerRadius: cardCornerRadius
+                                    )
+                                    .draggable(RideCardPayload(id: ride.id)) {
+                                        RideLogoCard(
+                                            logo: ride,
+                                            height: cardHeight,
+                                            width: cardWidth,
+                                            cornerRadius: cardCornerRadius
+                                        )
+                                    }
+                                } else {
+                                    RideLogoCard(
+                                        logo: ride,
+                                        height: cardHeight,
+                                        width: cardWidth,
+                                        cornerRadius: cardCornerRadius
+                                    )
+                                }
+                            }
+                            .onTapGesture {
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    selectedRideID = (selectedRideID == ride.id) ? nil : ride.id
+                                }
+                            }
 
-    var onChangeImage: () -> Void
-    var onDelete: () -> Void
-    var onDuplicate: () -> Void
-    var onEdit: () -> Void
+                            // Inline edit controls (same fields as before)
+                            VStack(alignment: .leading, spacing: 8) {
+                                TextField("Ride Name", text: Binding(
+                                    get: { rideLogos[idx].name },
+                                    set: { rideLogos[idx].name = $0 }
+                                ))
+                                .textFieldStyle(.roundedBorder)
 
-    private var thumbnail: some View {
-        ride.displayedImage
-            .resizable()
-            .scaledToFill()
-            .frame(width: 54, height: 54)
-            .background(ride.backgroundColor.swiftUIColor.opacity(0.15))
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(.white.opacity(0.08))
-            )
-    }
+                                Toggle("Show Name on Card", isOn: Binding(
+                                    get: { rideLogos[idx].showName },
+                                    set: { rideLogos[idx].showName = $0 }
+                                ))
 
-    var body: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 12) {
-                thumbnail
-                VStack(alignment: .leading, spacing: 6) {
-                    TextField("Ride Name", text: $ride.name)
-                        .textFieldStyle(.roundedBorder)
-                    Toggle("Show Name on Card", isOn: $ride.showName)
-                }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 6) {
-                    ColorPicker("Color", selection: Binding(
-                        get: { ride.backgroundColor.swiftUIColor },
-                        set: { newColor in ride.backgroundColor = CodableColor(newColor) }
-                    ))
-                    .labelsHidden()
-                    Button(action: onChangeImage) {
-                        Label("Change Image", systemImage: "photo.on.rectangle")
+                                HStack(spacing: 8) {
+                                    ColorPicker("Color", selection: Binding(
+                                        get: { rideLogos[idx].backgroundColor.swiftUIColor },
+                                        set: { newColor in rideLogos[idx].backgroundColor = CodableColor(newColor) }
+                                    ))
+                                    .labelsHidden()
+
+                                    Spacer()
+
+                                    Button(action: { onChangeImage(idx) }) {
+                                        Label("Change Image", systemImage: "photo.on.rectangle")
+                                    }
+                                    .buttonStyle(.bordered)
+                                }
+
+                                HStack {
+                                    Spacer()
+                                    Menu {
+                                        Button("Duplicate", action: { onDuplicateRide(idx) })
+                                        Button("Delete", role: .destructive, action: { onDeleteRide(idx) })
+                                    } label: {
+                                        Image(systemName: "ellipsis.circle")
+                                            .font(.title3)
+                                    }
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .padding(12)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(Color(.secondarySystemBackground))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(.white.opacity(0.08))
+                        )
                     }
-                    .buttonStyle(.bordered)
-                }
-            }
-            HStack {
-                Spacer()
-                Menu {
-                    Button("Duplicate", action: onDuplicate)
-                    Button("Delete", role: .destructive, action: onDelete)
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .font(.title3)
                 }
             }
         }
-        .padding(12)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color(.secondarySystemBackground))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(.white.opacity(0.08))
-        )
     }
 }
 
@@ -570,4 +638,3 @@ private struct SheetPresentationStyling: ViewModifier {
         }
     }
 }
-

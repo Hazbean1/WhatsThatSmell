@@ -1116,7 +1116,7 @@ private struct TieBreakerSheetPresentationStyling: ViewModifier {
 
 // MARK: - UI Stubs for ScentBox, RideLogo
 
-private struct ScentBoxCard: View {
+struct ScentBoxCard: View {
     let box: ScentBox
     var height: CGFloat = 180
     var width: CGFloat = 140
@@ -1138,7 +1138,7 @@ private struct ScentBoxCard: View {
     }
 }
 
-private struct RideLogoCard: View {
+struct RideLogoCard: View {
     let logo: RideLogo
     var height: CGFloat = 180
     var width: CGFloat = 140
@@ -1178,7 +1178,7 @@ private struct RideLogoCard: View {
     let manager = GameManager()
     manager.firstName = "Harry"
     manager.lastName = "Hunt"
-    manager.timerEnabled = true
+    manager.timerEnabled = false
     manager.timerDuration = 15
     manager.scentBoxes = [
         ScentBox(id: UUID(), label: "Box One", correctRideID: nil),
@@ -1220,4 +1220,3 @@ extension UIDevice {
     }
 }
 #endif
-

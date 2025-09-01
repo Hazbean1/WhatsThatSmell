@@ -90,9 +90,9 @@ struct GameResultSummaryView_Previews: PreviewProvider {
             timeTaken: 58,
             boxResults: [
                 (ScentBox(id: UUID(), label: "Box One", correctRideID: nil), RideLogo(id: UUID(), imageName: "altonmanor-logo", name: "The Curse at Alton Manor", showName: false, backgroundColor: CodableColor(UIColor.purple)), true),
-                (ScentBox(id: UUID(), label: "Box Two", correctRideID: nil), RideLogo(id: UUID(), imageName: "hex-logo", name: "Hex", showName: true, backgroundColor: CodableColor(UIColor.systemTeal)), false),
-                (ScentBox(id: UUID(), label: "Box Three", correctRideID: nil), nil, false),
-                (ScentBox(id: UUID(), label: "Box Four", correctRideID: nil), nil, false)
+                (ScentBox(id: UUID(), label: "Box Two", correctRideID: nil), RideLogo(id: UUID(), imageName: "hex-logo", name: "Hex", showName: true, backgroundColor: CodableColor(UIColor.systemTeal)), true),
+                (ScentBox(id: UUID(), label: "Box Three", correctRideID: nil), nil, true),
+                (ScentBox(id: UUID(), label: "Box Four", correctRideID: nil), nil, true)
             ]
         )
     }
