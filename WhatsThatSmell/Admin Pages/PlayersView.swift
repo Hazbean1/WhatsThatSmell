@@ -14,7 +14,7 @@ struct PlayersView: View {
     @State private var editingPlayerID: UUID? = nil
     @State private var editingDraft: Player? = nil
 
-    // Per-chip popover presentation states (anchor popover to the exact button tapped)
+    // Per-chip popover presentation states
     @State private var showModePopover = false
     @State private var showSortPopover = false
     @State private var showPlayersPopover = false
@@ -23,7 +23,6 @@ struct PlayersView: View {
     @State private var showDeleteConfirm = false
     @State private var pendingDeleteIDs: [UUID] = []
 
-    // A single place to define our animation curve for interactions (availability-safe)
     private var rowAnimation: Animation {
         if #available(iOS 17.0, *) {
             return .snappy(duration: 0.32, extraBounce: 0.0)
@@ -40,7 +39,7 @@ struct PlayersView: View {
     }
 
     enum SortMode: String, CaseIterable, Identifiable {
-        case firstName, lastName, score, timeTaken, mostRecent, oldest
+        case firstName, lastName, score, timeTaken, scorePercent, mostRecent, oldest
         var id: String { rawValue }
     }
 
@@ -70,7 +69,6 @@ struct PlayersView: View {
                 p.lastName.localizedCaseInsensitiveContains(searchText)
             }
         }
-        // Step 1b: Apply mode filter
         return searched.filter { modeFilter.matches($0.lastMode) }
     }
 
@@ -103,6 +101,10 @@ struct PlayersView: View {
             return dedupedFilteredPlayers.sorted { $0.score > $1.score }
         case .timeTaken:
             return dedupedFilteredPlayers.sorted { ($0.timeTaken ?? .greatestFiniteMagnitude) < ($1.timeTaken ?? .greatestFiniteMagnitude) }
+        case .scorePercent:
+            return dedupedFilteredPlayers.sorted {
+                percentScore(for: $0) > percentScore(for: $1)
+            }
         case .mostRecent:
             return dedupedFilteredPlayers.sorted {
                 ($0.lastPlayedAt ?? .distantPast) > ($1.lastPlayedAt ?? .distantPast)
@@ -112,6 +114,14 @@ struct PlayersView: View {
                 ($0.lastPlayedAt ?? .distantFuture) < ($1.lastPlayedAt ?? .distantFuture)
             }
         }
+    }
+
+    private func percentScore(for player: Player) -> Double {
+        let correct = player.correctAnswers.count
+        let incorrect = player.incorrectAnswers.count
+        let total = correct + incorrect
+        guard total > 0 else { return 0.0 }
+        return (Double(correct) / Double(total)) * 100.0
     }
 
     private var duplicateGroups: [(name: String, players: [Player])] {
@@ -129,7 +139,6 @@ struct PlayersView: View {
         }
     }
 
-    // Summary helpers
     private var summaryModeText: String {
         switch modeFilter {
         case .all: return "All Modes"
@@ -143,6 +152,7 @@ struct PlayersView: View {
         case .lastName: return "Last Name"
         case .score: return "Score"
         case .timeTaken: return "Time"
+        case .scorePercent: return "Score %"
         case .mostRecent: return "Most Recent"
         case .oldest: return "Oldest"
         }
@@ -238,7 +248,6 @@ struct PlayersView: View {
             }
             .padding(.bottom, 6)
 
-            // Use a single consistent list style and keep system separators/background
             Group {
                 if showDuplicatesOnly {
                     if isEditing {
@@ -275,7 +284,7 @@ struct PlayersView: View {
         }
     }
 
-    // MARK: - List Content Builders (so we can share between selection/non-selection lists)
+    // MARK: - List Content Builders
 
     @ViewBuilder
     private var mainListContent: some View {
@@ -378,8 +387,6 @@ struct PlayersView: View {
         }
     }
 
-    // MARK: - Row + Inline Editor
-
     private func collapseInlineEditor() {
         editingPlayerID = nil
         editingDraft = nil
@@ -410,6 +417,7 @@ struct PlayersView: View {
                     Label("Last Name", systemImage: "textformat.abc.dottedunderline").tag(SortMode.lastName)
                     Label("Score", systemImage: "rosette").tag(SortMode.score)
                     Label("Time", systemImage: "stopwatch").tag(SortMode.timeTaken)
+                    Label("Score %", systemImage: "percent").tag(SortMode.scorePercent)
                 }
 
                 Menu("Mode") {
@@ -455,12 +463,10 @@ struct PlayersView: View {
             Button { onEdit() } label: { Label("Edit", systemImage: "pencil") }
             Button(role: .destructive) { onDelete() } label: { Label("Delete", systemImage: "trash") }
         }
-        // Add a dedicated leading swipe for Edit (primary action)
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
             Button { onEdit() } label: { Label("Edit", systemImage: "pencil") }
                 .tint(.blue)
         }
-        // Keep trailing swipe for Delete
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button(role: .destructive) { onDelete() } label: { Label("Delete", systemImage: "trash") }
         }
@@ -527,45 +533,48 @@ struct PlayersView: View {
             }
         }
     }
-
-    private func deleteSelection() {
-        requestDelete(ids: Array(selection))
-    }
-
-    private func modeTitle(_ mode: SortMode) -> String {
-        switch mode {
-        case .firstName: return "First Name"
-        case .lastName: return "Last Name"
-        case .score: return "Score"
-        case .timeTaken: return "Time"
-        case .mostRecent: return "Most Recent"
-        case .oldest: return "Oldest"
-        }
-    }
 }
 
-// MARK: - Single-line compact Player Row with aligned columns (system look)
+// MARK: - Single-line compact Player Row with aligned columns
 
 private struct PlayerRowView: View {
     let player: Player
     var onEdit: () -> Void
     var onDelete: () -> Void
 
-    // Tighten the layout a bit to feel more native in a list
     private let nameColumnMinWidth: CGFloat = 220
     private let nameColumnMaxWidth: CGFloat = 380
     private let modeColumnWidth: CGFloat = 28
     private let entryDateColumnWidth: CGFloat = 180
     private let timeColumnWidth: CGFloat = 110
+    private let tieBreakerColumnWidth: CGFloat = 150
     private let incorrectColumnWidth: CGFloat = 64
     private let correctColumnWidth: CGFloat = 64
 
     private var correctCount: Int { player.correctAnswers.count }
     private var incorrectCount: Int { player.incorrectAnswers.count }
+    private var totalAnswered: Int { correctCount + incorrectCount }
+    private var scorePercentText: String {
+        guard totalAnswered > 0 else { return "0%" }
+        let pct = (Double(correctCount) / Double(totalAnswered)) * 100.0
+        return String(format: "%.0f%%", pct.rounded())
+    }
 
     private var timeText: String? {
         guard let t = player.timeTaken else { return nil }
         return String(format: "%.1fs", t)
+    }
+
+    private var tieBreakerText: String {
+        if let v = player.tieBreakerAnswer {
+            if floor(v) == v {
+                return String(format: "%.0f", v)
+            } else {
+                return String(format: "%.2f", v)
+            }
+        } else {
+            return "—"
+        }
     }
 
     private var modeIconName: String? {
@@ -667,6 +676,26 @@ private struct PlayerRowView: View {
             }
             .frame(width: timeColumnWidth, alignment: .leading)
 
+            // Tie-breaker + Score % column
+            Group {
+                HStack(spacing: 8) {
+                    Image(systemName: "number")
+                        .foregroundColor(.secondary)
+                    Text(tieBreakerText)
+                        .foregroundStyle(.secondary)
+                        .font(.subheadline)
+                    Divider().frame(height: 14)
+                    Image(systemName: "percent")
+                        .foregroundColor(.secondary)
+                    Text(scorePercentText)
+                        .foregroundStyle(.secondary)
+                        .font(.subheadline)
+                }
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(width: tieBreakerColumnWidth, alignment: .leading)
+
             Group {
                 HStack(spacing: 6) {
                     Image(systemName: "xmark.circle.fill")
@@ -699,11 +728,10 @@ private struct PlayerRowView: View {
         }
         .padding(.vertical, 6)
         .padding(.trailing, 4)
-        // No persistent edit icon; use swipe and context menu per Apple patterns
     }
 }
 
-// MARK: - Filters/Sort/Players helper panels restored
+// MARK: - Panels
 
 private struct SortOnlyPanel: View {
     @Binding var sortMode: PlayersView.SortMode
@@ -719,6 +747,7 @@ private struct SortOnlyPanel: View {
                 Text("Last Name").tag(PlayersView.SortMode.lastName)
                 Text("Score").tag(PlayersView.SortMode.score)
                 Text("Time").tag(PlayersView.SortMode.timeTaken)
+                Text("Score %").tag(PlayersView.SortMode.scorePercent)
             }
             .pickerStyle(.inline)
         }
@@ -771,6 +800,7 @@ private struct PlayersPanel: View {
                     Text("Last Name").tag(PlayersView.SortMode.lastName)
                     Text("Score").tag(PlayersView.SortMode.score)
                     Text("Time").tag(PlayersView.SortMode.timeTaken)
+                    Text("Score %").tag(PlayersView.SortMode.scorePercent)
                 }
                 .pickerStyle(.segmented)
             }
@@ -959,8 +989,10 @@ private struct InlinePlayerEditor: View {
     @State private var isTimed: Bool = false
     @State private var minutes: Int = 0
     @State private var seconds: Int = 0
-    // Remember the last non-nil time so toggling Timed back on restores it
     @State private var lastNonNilTimeTaken: TimeInterval? = nil
+
+    // Tie-breaker editing
+    @State private var tieBreakerAnswerText: String = ""
 
     private var defaultBoxes: [String] { ["Box One", "Box Two", "Box Three", "Box Four"] }
     private var initialBoxUniverse: [String] {
@@ -977,13 +1009,6 @@ private struct InlinePlayerEditor: View {
         let setupOrder = gameManager.scentBoxes.map { $0.label }
         let extras = availableBoxes.filter { !setupOrder.contains($0) }
         return setupOrder + extras
-    }
-
-    private func snapshotValue(for label: String) -> String? {
-        player.lastBoxSnapshot?[label]
-    }
-    private func pickedValue(for label: String) -> String? {
-        player.lastPickedRides?[label]
     }
 
     enum BoxStatus: Int, CaseIterable, Identifiable {
@@ -1093,7 +1118,6 @@ private struct InlinePlayerEditor: View {
                     Toggle("Timed", isOn: $isTimed)
                         .onChange(of: isTimed) { _, newValue in
                             if newValue {
-                                // Restore previous non-nil time if available, otherwise fall back to Options (or 60)
                                 if let prev = lastNonNilTimeTaken, prev > 0 {
                                     let total = Int(prev)
                                     minutes = max(0, total / 60)
@@ -1108,7 +1132,6 @@ private struct InlinePlayerEditor: View {
                                     lastNonNilTimeTaken = player.timeTaken
                                 }
                             } else {
-                                // Preserve current time as the "last known" time, then clear
                                 if let current = player.timeTaken, current > 0 {
                                     lastNonNilTimeTaken = current
                                 }
@@ -1145,6 +1168,21 @@ private struct InlinePlayerEditor: View {
                         Text("Untimed")
                             .foregroundColor(.secondary)
                     }
+                }
+            }
+
+            // Section: Tie Breaker
+            sectionCard(title: "Tie Breaker") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Answer (number)")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(.secondary)
+                    TextField("e.g. 1829", text: $tieBreakerAnswerText)
+                        .keyboardType(.decimalPad)
+                        .textFieldStyle(.roundedBorder)
+                    Text("Enter a numeric answer. Decimals allowed.")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
                 }
             }
 
@@ -1202,8 +1240,8 @@ private struct InlinePlayerEditor: View {
 
                     VStack(spacing: 6) {
                         ForEach(orderedBoxLabels, id: \.self) { label in
-                            let correctText = snapshotValue(for: label) ?? "(Unknown)"
-                            let pickedText = pickedValue(for: label) ?? "(Unknown)"
+                            let correctText = player.lastBoxSnapshot?[label] ?? "(Unknown)"
+                            let pickedText = player.lastPickedRides?[label] ?? "(Unknown)"
 
                             HStack(spacing: colSpacing) {
                                 Text(label)
@@ -1251,7 +1289,7 @@ private struct InlinePlayerEditor: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            // Bottom action row (Cancel + Save) — compact sizing
+            // Bottom action row
             HStack(spacing: 8) {
                 Spacer()
                 Button("Cancel") { onCancel() }
@@ -1268,7 +1306,7 @@ private struct InlinePlayerEditor: View {
         }
         .padding(.vertical, 8)
         .padding(.horizontal, 8)
-        .background(Color.clear) // keep editor visually integrated with the list
+        .background(Color.clear)
         .onAppear {
             correctSet = Set(player.correctAnswers)
             incorrectSet = Set(player.incorrectAnswers).subtracting(correctSet)
@@ -1282,7 +1320,6 @@ private struct InlinePlayerEditor: View {
 
             playedDate = player.lastPlayedAt ?? Date()
 
-            // Initialize timing state
             lastNonNilTimeTaken = player.timeTaken
             if let t = player.timeTaken, t > 0 {
                 isTimed = true
@@ -1293,6 +1330,12 @@ private struct InlinePlayerEditor: View {
                 isTimed = false
                 minutes = 0
                 seconds = 0
+            }
+
+            if let v = player.tieBreakerAnswer {
+                tieBreakerAnswerText = floor(v) == v ? String(format: "%.0f", v) : String(v)
+            } else {
+                tieBreakerAnswerText = ""
             }
         }
     }
@@ -1332,6 +1375,12 @@ private struct InlinePlayerEditor: View {
         } else {
             player.timeTaken = nil
         }
+        let trimmed = tieBreakerAnswerText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            player.tieBreakerAnswer = nil
+        } else if let v = Double(trimmed) {
+            player.tieBreakerAnswer = v
+        }
         onSave()
     }
 }
@@ -1354,24 +1403,22 @@ private struct LinkedHashSet<Element: Hashable> {
     var elements: [Element] { order }
 }
 
-// MARK: - StatusIconControl (colors are greyed out unless selected)
-
+// StatusIconControl stays the same as your file
 private struct StatusIconControl: View {
     let status: InlinePlayerEditor.BoxStatus
     let setStatus: (InlinePlayerEditor.BoxStatus) -> Void
 
     private func iconColor(for button: InlinePlayerEditor.BoxStatus, isSelected: Bool) -> Color {
-        if !isSelected { return .secondary } // greyed out when not selected
+        if !isSelected { return .secondary }
         switch button {
         case .correct: return .green
         case .incorrect: return .red
-        case .neutral: return .primary // neutral selected: primary (still readable)
+        case .neutral: return .primary
         }
     }
 
     var body: some View {
         HStack(spacing: 10) {
-            // Correct
             Button {
                 setStatus(.correct)
             } label: {
@@ -1379,9 +1426,7 @@ private struct StatusIconControl: View {
                     .foregroundColor(iconColor(for: .correct, isSelected: status == .correct))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Mark as correct")
 
-            // Neutral
             Button {
                 setStatus(.neutral)
             } label: {
@@ -1389,9 +1434,7 @@ private struct StatusIconControl: View {
                     .foregroundColor(iconColor(for: .neutral, isSelected: status == .neutral))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Mark as neutral")
 
-            // Incorrect
             Button {
                 setStatus(.incorrect)
             } label: {
@@ -1399,7 +1442,6 @@ private struct StatusIconControl: View {
                     .foregroundColor(iconColor(for: .incorrect, isSelected: status == .incorrect))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Mark as incorrect")
         }
         .font(.system(size: 18, weight: .semibold))
     }

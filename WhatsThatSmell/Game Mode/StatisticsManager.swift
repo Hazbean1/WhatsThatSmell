@@ -15,8 +15,10 @@ struct Player: Identifiable, @preconcurrency Codable, Equatable {
     var lastMode: String?         // e.g., "Party", "Stage"
     // Snapshot of setup at play time: [boxLabel: rideName]
     var lastBoxSnapshot: [String: String]?  // preserves historical mapping independent of current setup
-    // NEW: Player’s actual picks at play time: [boxLabel: pickedRideName]
+    // Player’s actual picks at play time: [boxLabel: pickedRideName]
     var lastPickedRides: [String: String]?  // what the player chose for each box
+    // NEW: Tie-breaker raw numeric answer
+    var tieBreakerAnswer: Double?
 
     init(
         id: UUID = UUID(),
@@ -29,7 +31,8 @@ struct Player: Identifiable, @preconcurrency Codable, Equatable {
         lastPlayedAt: Date? = nil,
         lastMode: String? = nil,
         lastBoxSnapshot: [String: String]? = nil,
-        lastPickedRides: [String: String]? = nil
+        lastPickedRides: [String: String]? = nil,
+        tieBreakerAnswer: Double? = nil
     ) {
         self.id = id
         self.firstName = firstName
@@ -42,6 +45,7 @@ struct Player: Identifiable, @preconcurrency Codable, Equatable {
         self.lastMode = lastMode
         self.lastBoxSnapshot = lastBoxSnapshot
         self.lastPickedRides = lastPickedRides
+        self.tieBreakerAnswer = tieBreakerAnswer
     }
 }
 
@@ -86,7 +90,8 @@ final class StatisticsManager: ObservableObject {
         incorrect: [String],
         mode: String,
         snapshot: [String: String]? = nil,
-        picked: [String: String]? = nil
+        picked: [String: String]? = nil,
+        tieBreakerAnswer: Double? = nil
     ) {
         if let idx = players.firstIndex(where: { $0.id == playerID }) {
             players[idx].score = score
@@ -97,6 +102,7 @@ final class StatisticsManager: ObservableObject {
             players[idx].lastMode = mode
             players[idx].lastBoxSnapshot = snapshot
             players[idx].lastPickedRides = picked
+            players[idx].tieBreakerAnswer = tieBreakerAnswer
             savePlayers()
         }
     }

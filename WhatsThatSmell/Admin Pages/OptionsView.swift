@@ -70,6 +70,13 @@ struct OptionsView: View {
                         }
                     }
 
+                    // NEW: Tie-breaker toggle
+                    Divider().padding(.vertical, 8)
+                    Toggle("Enable Tie Breaker Question", isOn: $gameManager.tieBreakerEnabled)
+                    Text("Configure the tie-breaker question text in Game Setup.")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+
                     // Custom Game Mode selector with description box
                     Text("Game Mode")
                         .font(.headline)

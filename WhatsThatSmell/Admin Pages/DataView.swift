@@ -278,7 +278,10 @@ struct DataView: View {
             rideLogos: rideLogos,
             timerEnabled: gameManager.timerEnabled,
             timerDuration: gameManager.timerDuration,
-            gameMode: gameManager.gameMode
+            gameMode: gameManager.gameMode,
+            tieBreakerEnabled: gameManager.tieBreakerEnabled,
+            tieBreakerQuestion: gameManager.tieBreakerQuestion,
+            tieBreakerCorrectAnswer: gameManager.tieBreakerCorrectAnswer
         )
     }
 
@@ -336,6 +339,12 @@ struct DataView: View {
         gameManager.timerEnabled = setup.timerEnabled
         gameManager.timerDuration = setup.timerDuration
         gameManager.gameMode = setup.gameMode
+
+        // Tie-breaker configuration
+        gameManager.tieBreakerEnabled = setup.tieBreakerEnabled
+        gameManager.tieBreakerQuestion = setup.tieBreakerQuestion
+        gameManager.tieBreakerCorrectAnswer = setup.tieBreakerCorrectAnswer
+
         gameManager.lastSaveDate = Date()
     }
 

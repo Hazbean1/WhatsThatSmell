@@ -2,6 +2,7 @@
 import Foundation
 import Combine
 import UIKit
+import SwiftUI
 
 struct RideLogo: Identifiable, @preconcurrency Codable, Equatable, Hashable {
     let id: UUID
@@ -16,11 +17,11 @@ struct RideLogo: Identifiable, @preconcurrency Codable, Equatable, Hashable {
     
     static func defaultRideLogos() -> [RideLogo] {
         return [
-            RideLogo(id: UUID(), imageName: "altonmanor-logo", name: "The Curse at Alton Manor", showName: false, backgroundColor: CodableColor(.purple)),
-            RideLogo(id: UUID(), imageName: "gangsta-logo", name: "Gangsta Granny", showName: false, backgroundColor: CodableColor(.yellow)),
-            RideLogo(id: UUID(), imageName: "hex-logo", name: "Hex", showName: false, backgroundColor: CodableColor(.green)),
-            RideLogo(id: UUID(), imageName: "splash-logo", name: "Splash Landings Hotel", showName: false, backgroundColor: CodableColor(.orange)),
-            RideLogo(id: UUID(), imageName: "wickerman-logo", name: "Wicker Man", showName: false, backgroundColor: CodableColor(.red))
+            RideLogo(id: UUID(), imageName: "altonmanor-logo", name: "The Curse at Alton Manor", showName: false, backgroundColor: CodableColor(UIColor.purple)),
+            RideLogo(id: UUID(), imageName: "gangsta-logo", name: "Gangsta Granny", showName: false, backgroundColor: CodableColor(UIColor.yellow)),
+            RideLogo(id: UUID(), imageName: "hex-logo", name: "Hex", showName: false, backgroundColor: CodableColor(UIColor.green)),
+            RideLogo(id: UUID(), imageName: "splash-logo", name: "Splash Landings Hotel", showName: false, backgroundColor: CodableColor(UIColor.orange)),
+            RideLogo(id: UUID(), imageName: "wickerman-logo", name: "Wicker Man", showName: false, backgroundColor: CodableColor(UIColor.red))
         ]
     }
 }
@@ -38,6 +39,10 @@ struct GameSetup: @preconcurrency Codable {
     var timerEnabled: Bool
     var timerDuration: Double
     var gameMode: String = "Stage"
+    // Tie-breaker configuration
+    var tieBreakerEnabled: Bool
+    var tieBreakerQuestion: String
+    var tieBreakerCorrectAnswer: Double?
     
     nonisolated enum CodingKeys: String, CodingKey {
         case scentBoxes
@@ -45,14 +50,29 @@ struct GameSetup: @preconcurrency Codable {
         case timerEnabled
         case timerDuration
         case gameMode
+        case tieBreakerEnabled
+        case tieBreakerQuestion
+        case tieBreakerCorrectAnswer
     }
     
-    init(scentBoxes: [ScentBox], rideLogos: [RideLogo], timerEnabled: Bool = true, timerDuration: Double = 60, gameMode: String = "Stage") {
+    init(
+        scentBoxes: [ScentBox],
+        rideLogos: [RideLogo],
+        timerEnabled: Bool = true,
+        timerDuration: Double = 60,
+        gameMode: String = "Stage",
+        tieBreakerEnabled: Bool = false,
+        tieBreakerQuestion: String = "Enter the tie-breaker answer:",
+        tieBreakerCorrectAnswer: Double? = nil
+    ) {
         self.scentBoxes = scentBoxes
         self.rideLogos = rideLogos
         self.timerEnabled = timerEnabled
         self.timerDuration = timerDuration
         self.gameMode = gameMode
+        self.tieBreakerEnabled = tieBreakerEnabled
+        self.tieBreakerQuestion = tieBreakerQuestion
+        self.tieBreakerCorrectAnswer = tieBreakerCorrectAnswer
     }
     
     init(from decoder: Decoder) throws {
@@ -62,6 +82,9 @@ struct GameSetup: @preconcurrency Codable {
         timerEnabled = (try? container.decode(Bool.self, forKey: .timerEnabled)) ?? true
         timerDuration = (try? container.decode(Double.self, forKey: .timerDuration)) ?? 60
         gameMode = (try? container.decode(String.self, forKey: .gameMode)) ?? "Stage"
+        tieBreakerEnabled = (try? container.decode(Bool.self, forKey: .tieBreakerEnabled)) ?? false
+        tieBreakerQuestion = (try? container.decode(String.self, forKey: .tieBreakerQuestion)) ?? "Enter the tie-breaker answer:"
+        tieBreakerCorrectAnswer = try? container.decode(Double?.self, forKey: .tieBreakerCorrectAnswer)
     }
     
     func encode(to encoder: Encoder) throws {
@@ -71,6 +94,9 @@ struct GameSetup: @preconcurrency Codable {
         try container.encode(timerEnabled, forKey: .timerEnabled)
         try container.encode(timerDuration, forKey: .timerDuration)
         try container.encode(gameMode, forKey: .gameMode)
+        try container.encode(tieBreakerEnabled, forKey: .tieBreakerEnabled)
+        try container.encode(tieBreakerQuestion, forKey: .tieBreakerQuestion)
+        try container.encode(tieBreakerCorrectAnswer, forKey: .tieBreakerCorrectAnswer)
     }
 }
 
@@ -91,6 +117,31 @@ struct CodableColor: @preconcurrency Codable, Equatable, Hashable {
     
     var color: UIColor {
         UIColor(red: CGFloat(red), green: CGFloat(green), blue: CGFloat(blue), alpha: CGFloat(opacity))
+    }
+}
+
+// SwiftUI bridging helpers for CodableColor and RideLogo expected by UI code.
+extension CodableColor {
+    init(_ color: Color) {
+        // Convert via UIColor to keep a single storage path
+        self.init(UIColor(color))
+    }
+    var swiftUIColor: Color {
+        Color(self.color)
+    }
+}
+
+extension RideLogo {
+    // Produce a SwiftUI.Image from either custom data or a bundled asset name.
+    var displayedImage: Image {
+        if let data = customImageData, let ui = UIImage(data: data) {
+            return Image(uiImage: ui)
+        }
+        if !imageName.isEmpty, let ui = UIImage(named: imageName) {
+            return Image(uiImage: ui)
+        }
+        // Fallback
+        return Image(systemName: "photo")
     }
 }
 
@@ -119,6 +170,11 @@ class GameManager: ObservableObject {
     @Published var timerDuration: Double = 60
     @Published var gameMode: String = "Stage"
     
+    // Tie-breaker configuration
+    @Published var tieBreakerEnabled: Bool = false
+    @Published var tieBreakerQuestion: String = "Enter the tie-breaker answer:"
+    @Published var tieBreakerCorrectAnswer: Double? = nil
+    
     private var cancellables = Set<AnyCancellable>()
     
     init() {
@@ -144,22 +200,28 @@ class GameManager: ObservableObject {
     private func setupObservers() {
         $scentBoxes
             .dropFirst()
-            .sink { [weak self] (newValue: [ScentBox]) in
+            .sink { [weak self] (_: [ScentBox]) in
                 self?.saveGameSetup()
             }
             .store(in: &cancellables)
         
         $rideLogos
             .dropFirst()
-            .sink { [weak self] (newValue: [RideLogo]) in
+            .sink { [weak self] (_: [RideLogo]) in
                 self?.saveGameSetup()
             }
             .store(in: &cancellables)
+        
+        $timerEnabled.dropFirst().sink { [weak self] _ in self?.saveGameSetup() }.store(in: &cancellables)
+        $timerDuration.dropFirst().sink { [weak self] _ in self?.saveGameSetup() }.store(in: &cancellables)
+        $gameMode.dropFirst().sink { [weak self] _ in self?.saveGameSetup() }.store(in: &cancellables)
+        $tieBreakerEnabled.dropFirst().sink { [weak self] _ in self?.saveGameSetup() }.store(in: &cancellables)
+        $tieBreakerQuestion.dropFirst().sink { [weak self] _ in self?.saveGameSetup() }.store(in: &cancellables)
+        $tieBreakerCorrectAnswer.dropFirst().sink { [weak self] _ in self?.saveGameSetup() }.store(in: &cancellables)
     }
     
     // MARK: - Custom Image Persistence Helpers
     
-    // Returns the file URL for storing custom image data for a RideLogo
     private func customImageURL(for logoID: UUID) -> URL {
         let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
         return dir.appendingPathComponent("rideLogo-\(logoID.uuidString).img")
@@ -167,7 +229,6 @@ class GameManager: ObservableObject {
     
     private func saveCustomImage(_ data: Data, for logoID: UUID) {
         let url = customImageURL(for: logoID)
-        // Save data atomically to disk
         try? data.write(to: url, options: .atomic)
     }
     
@@ -180,8 +241,6 @@ class GameManager: ObservableObject {
         let url = customImageURL(for: logoID)
         try? FileManager.default.removeItem(at: url)
     }
-    
-    // MARK: - Helpers for save/load refactoring
     
     private func preparedLogosForSaving(_ rideLogos: [RideLogo]) -> [RideLogo] {
         var logosToSave: [RideLogo] = []
@@ -231,11 +290,20 @@ class GameManager: ObservableObject {
         return loadedRideLogos
     }
     
-    // MARK: - Save / Load Game Setup with custom image data persistence
+    // MARK: - Save / Load Game Setup
     
     func saveGameSetup() {
         let logosToSave = preparedLogosForSaving(rideLogos)
-        let setup = GameSetup(scentBoxes: scentBoxes, rideLogos: logosToSave, timerEnabled: timerEnabled, timerDuration: timerDuration, gameMode: gameMode)
+        let setup = GameSetup(
+            scentBoxes: scentBoxes,
+            rideLogos: logosToSave,
+            timerEnabled: timerEnabled,
+            timerDuration: timerDuration,
+            gameMode: gameMode,
+            tieBreakerEnabled: tieBreakerEnabled,
+            tieBreakerQuestion: tieBreakerQuestion,
+            tieBreakerCorrectAnswer: tieBreakerCorrectAnswer
+        )
         if let data = encodeGameSetup(setup) {
             UserDefaults.standard.set(data, forKey: "gameSetup")
             DispatchQueue.main.async {
@@ -252,11 +320,12 @@ class GameManager: ObservableObject {
             let setup = try JSONDecoder().decode(GameSetup.self, from: data)
             scentBoxes = setup.scentBoxes
             rideLogos = loadedRideLogos(from: setup)
-            
             timerEnabled = setup.timerEnabled
             timerDuration = setup.timerDuration
-            
             gameMode = setup.gameMode
+            tieBreakerEnabled = setup.tieBreakerEnabled
+            tieBreakerQuestion = setup.tieBreakerQuestion
+            tieBreakerCorrectAnswer = setup.tieBreakerCorrectAnswer
         } catch {
             print("Failed to load game setup: \(error)")
         }

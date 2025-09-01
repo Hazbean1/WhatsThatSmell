@@ -7,10 +7,14 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		4A5567012E65AC2500475CCC /* ScentBoxesAndRideDeckViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5567002E65AC2500475CCC /* ScentBoxesAndRideDeckViews.swift */; };
+		4AB0F9552E65A39D0030AA90 /* ScentBoxesAndRideDeckViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AB0F9542E65A39D0030AA90 /* ScentBoxesAndRideDeckViews.swift */; };
 		4AE601D32E647F1300F58E6B /* AdminCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AE601D22E647F1300F58E6B /* AdminCard.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		4A5567002E65AC2500475CCC /* ScentBoxesAndRideDeckViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScentBoxesAndRideDeckViews.swift; sourceTree = "<group>"; };
+		4AB0F9542E65A39D0030AA90 /* ScentBoxesAndRideDeckViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScentBoxesAndRideDeckViews.swift; sourceTree = "<group>"; };
 		4AD624D72E229AEB007756BD /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		4AE2A2CC2E1E917000402270 /* WhatsThatSmell.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = WhatsThatSmell.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		4AE601D22E647F1300F58E6B /* AdminCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminCard.swift; sourceTree = "<group>"; };
@@ -42,6 +46,8 @@
 				4AE2A2CD2E1E917000402270 /* Products */,
 				4AD624D72E229AEB007756BD /* Info.plist */,
 				4AE601D22E647F1300F58E6B /* AdminCard.swift */,
+				4AB0F9542E65A39D0030AA90 /* ScentBoxesAndRideDeckViews.swift */,
+				4A5567002E65AC2500475CCC /* ScentBoxesAndRideDeckViews.swift */,
 			);
 			sourceTree = "<group>";
 		};
@@ -127,7 +133,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				4A5567012E65AC2500475CCC /* ScentBoxesAndRideDeckViews.swift in Sources */,
 				4AE601D32E647F1300F58E6B /* AdminCard.swift in Sources */,
+				4AB0F9552E65A39D0030AA90 /* ScentBoxesAndRideDeckViews.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
