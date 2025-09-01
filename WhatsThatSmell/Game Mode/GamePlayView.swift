@@ -775,6 +775,28 @@ struct GamePlayView: View {
         let correctLabels = boxResults.filter { $0.2 == true }.map { $0.0.label }
         let incorrectLabels = boxResults.filter { $0.2 == false }.map { $0.0.label }
 
+        // Build snapshot of the setup at play time: [boxLabel: rideName]
+        var snapshot: [String: String] = [:]
+        for box in gameManager.scentBoxes {
+            if let rideID = box.correctRideID,
+               let ride = gameManager.rideLogos.first(where: { $0.id == rideID }) {
+                snapshot[box.label] = ride.name
+            } else {
+                snapshot[box.label] = "(None)"
+            }
+        }
+
+        // NEW: Build picked rides map at play time: [boxLabel: pickedRideName]
+        var picked: [String: String] = [:]
+        for box in gameManager.scentBoxes {
+            if let assignedID = cardAssignments[box.id],
+               let ride = gameManager.rideLogos.first(where: { $0.id == assignedID }) {
+                picked[box.label] = ride.name
+            } else {
+                picked[box.label] = "(None)"
+            }
+        }
+
         let previousCount = statisticsManager.players.count
         statisticsManager.addPlayer(firstName: gameManager.firstName, lastName: gameManager.lastName)
         // Safely get the newly added player by index
@@ -786,7 +808,9 @@ struct GamePlayView: View {
                 timeTaken: timeTaken,
                 correct: correctLabels,
                 incorrect: incorrectLabels,
-                mode: gameManager.gameMode
+                mode: gameManager.gameMode,
+                snapshot: snapshot,
+                picked: picked
             )
         } else {
             // Fallback: search last matching name from the end if array mutated unexpectedly
@@ -797,7 +821,9 @@ struct GamePlayView: View {
                     timeTaken: timeTaken,
                     correct: correctLabels,
                     incorrect: incorrectLabels,
-                    mode: gameManager.gameMode
+                    mode: gameManager.gameMode,
+                    snapshot: snapshot,
+                    picked: picked
                 )
             }
         }

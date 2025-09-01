@@ -3,7 +3,6 @@ import SwiftUI
 struct PlayersView: View {
     @ObservedObject var statisticsManager: StatisticsManager
 
-    @State private var selectedPlayer: Player? = nil
     @State private var sortMode: SortMode = .mostRecent
     @State private var isEditing = false
     @State private var searchText: String = ""
@@ -11,13 +10,34 @@ struct PlayersView: View {
     @State private var showDuplicatesOnly: Bool = false
     @State private var modeFilter: ModeFilter = .all
 
-    // Sheet detent selection to start large
-    @State private var playerEditDetent: PresentationDetent = .large
+    // Inline editing states
+    @State private var editingPlayerID: UUID? = nil
+    @State private var editingDraft: Player? = nil
 
     // Per-chip popover presentation states (anchor popover to the exact button tapped)
     @State private var showModePopover = false
     @State private var showSortPopover = false
     @State private var showPlayersPopover = false
+
+    // Deletion confirmation state
+    @State private var showDeleteConfirm = false
+    @State private var pendingDeleteIDs: [UUID] = []
+
+    // A single place to define our animation curve for interactions (availability-safe)
+    private var rowAnimation: Animation {
+        if #available(iOS 17.0, *) {
+            return .snappy(duration: 0.32, extraBounce: 0.0)
+        } else {
+            return .easeInOut(duration: 0.32)
+        }
+    }
+    private var expandAnimation: Animation {
+        if #available(iOS 17.0, *) {
+            return .snappy(duration: 0.34, extraBounce: 0.02)
+        } else {
+            return .easeInOut(duration: 0.34)
+        }
+    }
 
     enum SortMode: String, CaseIterable, Identifiable {
         case firstName, lastName, score, timeTaken, mostRecent, oldest
@@ -80,7 +100,6 @@ struct PlayersView: View {
         case .lastName:
             return dedupedFilteredPlayers.sorted { $0.lastName.localizedCaseInsensitiveCompare($1.lastName) == .orderedAscending }
         case .score:
-            // Keep using stored score order; visual score equals correct count per requirements
             return dedupedFilteredPlayers.sorted { $0.score > $1.score }
         case .timeTaken:
             return dedupedFilteredPlayers.sorted { ($0.timeTaken ?? .greatestFiniteMagnitude) < ($1.timeTaken ?? .greatestFiniteMagnitude) }
@@ -95,13 +114,19 @@ struct PlayersView: View {
         }
     }
 
-    // Optional: Build groups when showing duplicates to make it easier to see clusters
     private var duplicateGroups: [(name: String, players: [Player])] {
-        let grouped = Dictionary(grouping: sortedPlayers, by: { "\($0.firstName) \($0.lastName)" })
+        let groupedRaw = Dictionary(grouping: sortedPlayers, by: { "\($0.firstName) \($0.lastName)" })
             .filter { $0.value.count > 1 }
 
-        return grouped.keys.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
-            .map { key in (name: key, players: grouped[key] ?? []) }
+        let sortedNames = groupedRaw.keys.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+
+        return sortedNames.map { key in
+            let groupPlayers = groupedRaw[key] ?? []
+            let groupSorted = groupPlayers.sorted {
+                ($0.lastPlayedAt ?? .distantPast) > ($1.lastPlayedAt ?? .distantPast)
+            }
+            return (name: key, players: groupSorted)
+        }
     }
 
     // Summary helpers
@@ -138,14 +163,12 @@ struct PlayersView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Header (AdminPageHeader manages consistent spacing in the component)
             AdminPageHeader(
                 icon: "person.3",
                 title: "Players",
                 description: "View and manage game players. Sort, edit, or review scores."
             )
 
-            // Search field and filters
             VStack(spacing: 10) {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").foregroundColor(.secondary)
@@ -155,7 +178,7 @@ struct PlayersView: View {
                         .textInputAutocapitalization(.words)
                     if !searchText.isEmpty {
                         Button {
-                            withAnimation(.easeInOut) {
+                            withAnimation(rowAnimation) {
                                 searchText = ""
                             }
                         } label: {
@@ -203,8 +226,7 @@ struct PlayersView: View {
                             sortMode: $sortMode,
                             modeFilter: $modeFilter,
                             showDuplicatesOnly: $showDuplicatesOnly,
-                            onResetAll: { resetAllFilters() },
-                            onExit: { showPlayersPopover = false }
+                            onResetAll: { resetAllFilters() }
                         )
                         .padding(.vertical, 22)
                         .padding(.horizontal, 18)
@@ -216,81 +238,163 @@ struct PlayersView: View {
             }
             .padding(.bottom, 6)
 
-            // Lists
-            if showDuplicatesOnly {
-                List(selection: $selection) {
-                    if duplicateGroups.isEmpty {
-                        Text("No duplicate names found.")
-                            .foregroundColor(.secondary)
-                            .listRowBackground(Color.clear)
+            // Use a single consistent list style and keep system separators/background
+            Group {
+                if showDuplicatesOnly {
+                    if isEditing {
+                        List(selection: $selection) { duplicatesListContent }
                     } else {
-                        ForEach(duplicateGroups, id: \.name) { group in
-                            Section(header: Text(group.name).font(.headline)) {
-                                ForEach(group.players) { player in
-                                    playerRow(for: player)
-                                }
-                                .onDelete { idx in
-                                    let ids = idx.map { group.players[$0].id }
-                                    for id in ids {
-                                        if let p = statisticsManager.players.first(where: { $0.id == id }) {
-                                            statisticsManager.removePlayer(p)
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        List { duplicatesListContent }
+                    }
+                } else {
+                    if isEditing {
+                        List(selection: $selection) { mainListContent }
+                    } else {
+                        List { mainListContent }
                     }
                 }
-                .listStyle(.insetGrouped)
-                .scrollContentBackground(.hidden)
-                .background(Color.clear)
-                .environment(\.editMode, .constant(isEditing ? .active : .inactive))
-                .toolbar { bottomToolbar }
-            } else {
-                List(selection: $selection) {
-                    ForEach(sortedPlayers) { player in
-                        playerRow(for: player)
-                    }
-                    .onDelete { idx in
-                        let ids = idx.map { sortedPlayers[$0].id }
-                        for id in ids {
-                            if let p = statisticsManager.players.first(where: { $0.id == id }) {
-                                statisticsManager.removePlayer(p)
-                            }
-                        }
-                    }
-                }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
-                .background(Color.clear)
-                .environment(\.editMode, .constant(isEditing ? .active : .inactive))
-                .toolbar { bottomToolbar }
             }
+            .listStyle(.insetGrouped)
+            .environment(\.editMode, .constant(isEditing ? .active : .inactive))
+            .toolbar { bottomToolbar }
+            .animation(rowAnimation, value: showDuplicatesOnly)
+            .animation(rowAnimation, value: sortMode)
+            .animation(rowAnimation, value: modeFilter)
+            .animation(rowAnimation, value: searchText)
+            .animation(rowAnimation, value: statisticsManager.players)
         }
-        // Player edit sheet
-        .sheet(item: $selectedPlayer, onDismiss: {
-            playerEditDetent = .large
-        }) { player in
-            PlayerEditSheet(player: player, onSave: { updated in
-                statisticsManager.updatePlayer(updated)
-                selectedPlayer = nil
-            }, onCancel: {
-                selectedPlayer = nil
-            })
-            .presentationDetents([.medium, .large], selection: $playerEditDetent)
-            .presentationCornerRadius(24)
-            .presentationBackground(.thinMaterial)
-            .presentationDragIndicator(.visible)
-            .onAppear { playerEditDetent = .large }
+        .alert(deleteDialogTitle, isPresented: $showDeleteConfirm) {
+            Button("Delete", role: .destructive) {
+                performPendingDelete()
+            }
+            Button("Cancel", role: .cancel) {
+                pendingDeleteIDs.removeAll()
+            }
+        } message: {
+            Text(deleteDialogMessage)
         }
     }
 
-    // MARK: - Bottom toolbar with a single, tidy Sort & Filter menu
+    // MARK: - List Content Builders (so we can share between selection/non-selection lists)
+
+    @ViewBuilder
+    private var mainListContent: some View {
+        ForEach(sortedPlayers) { player in
+            playerRow(for: player,
+                      onEdit: {
+                          withAnimation(expandAnimation) {
+                              editingPlayerID = player.id
+                              editingDraft = player
+                          }
+                      },
+                      onDelete: {
+                          requestDelete(ids: [player.id])
+                      })
+            .contentShape(Rectangle())
+
+            if editingPlayerID == player.id, editingDraft != nil {
+                InlinePlayerEditor(
+                    player: Binding(
+                        get: { editingDraft! },
+                        set: { editingDraft = $0 }
+                    ),
+                    onSave: {
+                        if let draft = editingDraft {
+                            statisticsManager.updatePlayer(draft)
+                        }
+                        withAnimation(expandAnimation) {
+                            collapseInlineEditor()
+                        }
+                    },
+                    onCancel: {
+                        withAnimation(expandAnimation) {
+                            collapseInlineEditor()
+                        }
+                    }
+                )
+                .listRowSeparator(.hidden, edges: .all)
+                .listRowBackground(Color(.tertiarySystemBackground))
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .onDelete { idx in
+            let ids = idx.map { sortedPlayers[$0].id }
+            requestDelete(ids: ids)
+        }
+    }
+
+    @ViewBuilder
+    private var duplicatesListContent: some View {
+        if duplicateGroups.isEmpty {
+            Text("No duplicate names found.")
+                .foregroundColor(.secondary)
+        } else {
+            ForEach(duplicateGroups, id: \.name) { group in
+                Section(header: Text(group.name)) {
+                    ForEach(group.players) { player in
+                        playerRow(for: player,
+                                  onEdit: {
+                                      withAnimation(expandAnimation) {
+                                          editingPlayerID = player.id
+                                          editingDraft = player
+                                      }
+                                  },
+                                  onDelete: {
+                                      requestDelete(ids: [player.id])
+                                  })
+                        .contentShape(Rectangle())
+
+                        if editingPlayerID == player.id, editingDraft != nil {
+                            InlinePlayerEditor(
+                                player: Binding(
+                                    get: { editingDraft! },
+                                    set: { editingDraft = $0 }
+                                ),
+                                onSave: {
+                                    if let draft = editingDraft {
+                                        statisticsManager.updatePlayer(draft)
+                                    }
+                                    withAnimation(expandAnimation) {
+                                        collapseInlineEditor()
+                                    }
+                                },
+                                onCancel: {
+                                    withAnimation(expandAnimation) {
+                                        collapseInlineEditor()
+                                    }
+                                }
+                            )
+                            .listRowSeparator(.hidden, edges: .all)
+                            .listRowBackground(Color(.tertiarySystemBackground))
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                        }
+                    }
+                    .onDelete { idx in
+                        let ids = idx.map { group.players[$0].id }
+                        requestDelete(ids: ids)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Row + Inline Editor
+
+    private func collapseInlineEditor() {
+        editingPlayerID = nil
+        editingDraft = nil
+    }
+
     @ToolbarContentBuilder
     private var bottomToolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .bottomBar) {
             Button {
-                isEditing.toggle()
+                withAnimation(rowAnimation) {
+                    isEditing.toggle()
+                    if !isEditing {
+                        selection.removeAll()
+                    }
+                }
             } label: {
                 Label(isEditing ? "Done" : "Select", systemImage: isEditing ? "checkmark.circle" : "checkmark.circle.badge.plus")
             }
@@ -298,7 +402,6 @@ struct PlayersView: View {
             Spacer()
 
             Menu {
-                // Sort picker
                 Picker("Sort by", selection: $sortMode) {
                     Label("Most Recent", systemImage: "clock.arrow.circlepath").tag(SortMode.mostRecent)
                     Label("Oldest", systemImage: "clock").tag(SortMode.oldest)
@@ -306,10 +409,9 @@ struct PlayersView: View {
                     Label("First Name", systemImage: "textformat.abc").tag(SortMode.firstName)
                     Label("Last Name", systemImage: "textformat.abc.dottedunderline").tag(SortMode.lastName)
                     Label("Score", systemImage: "rosette").tag(SortMode.score)
-                    Label("Time", systemImage: "timer").tag(SortMode.timeTaken)
+                    Label("Time", systemImage: "stopwatch").tag(SortMode.timeTaken)
                 }
 
-                // Mode filter submenu
                 Menu("Mode") {
                     Picker("Mode", selection: $modeFilter) {
                         Text("All").tag(ModeFilter.all)
@@ -318,14 +420,14 @@ struct PlayersView: View {
                     }
                 }
 
-                // Duplicates toggle
                 Toggle(isOn: $showDuplicatesOnly) {
                     Label("Show Duplicates", systemImage: "rectangle.3.group.bubble.left")
                 }
 
-                // Reset all filters action (secondary access point)
                 Button {
-                    resetAllFilters()
+                    withAnimation(rowAnimation) {
+                        resetAllFilters()
+                    }
                 } label: {
                     Label("Reset All Filters", systemImage: "arrow.counterclockwise")
                 }
@@ -334,7 +436,7 @@ struct PlayersView: View {
             }
 
             Button {
-                deleteSelection()
+                requestDelete(ids: Array(selection))
             } label: {
                 Label("Delete Selected", systemImage: "trash")
             }
@@ -342,51 +444,92 @@ struct PlayersView: View {
         }
     }
 
-    // MARK: - Row View
     @ViewBuilder
-    private func playerRow(for player: Player) -> some View {
+    private func playerRow(for player: Player, onEdit: @escaping () -> Void, onDelete: @escaping () -> Void) -> some View {
         PlayerRowView(
             player: player,
-            onEdit: {
-                selectedPlayer = player
-                playerEditDetent = .large
-            },
-            onDelete: {
-                statisticsManager.removePlayer(player)
-            }
+            onEdit: onEdit,
+            onDelete: onDelete
         )
-        .listRowBackground(Color.clear)
-        .contentShape(Rectangle())
         .contextMenu {
-            Button {
-                selectedPlayer = player
-                playerEditDetent = .large
-            } label: {
-                Label("Edit", systemImage: "pencil")
-            }
-            Button(role: .destructive) {
-                statisticsManager.removePlayer(player)
-            } label: {
-                Label("Delete", systemImage: "trash")
+            Button { onEdit() } label: { Label("Edit", systemImage: "pencil") }
+            Button(role: .destructive) { onDelete() } label: { Label("Delete", systemImage: "trash") }
+        }
+        // Add a dedicated leading swipe for Edit (primary action)
+        .swipeActions(edge: .leading, allowsFullSwipe: false) {
+            Button { onEdit() } label: { Label("Edit", systemImage: "pencil") }
+                .tint(.blue)
+        }
+        // Keep trailing swipe for Delete
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button(role: .destructive) { onDelete() } label: { Label("Delete", systemImage: "trash") }
+        }
+    }
+
+    private func requestDelete(ids: [UUID]) {
+        showModePopover = false
+        showSortPopover = false
+        showPlayersPopover = false
+        pendingDeleteIDs = ids
+        showDeleteConfirm = true
+    }
+
+    private func numberWord(for n: Int) -> String {
+        let small: [Int: String] = [
+            0: "zero", 1: "one", 2: "two", 3: "three", 4: "four", 5: "five",
+            6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten",
+            11: "eleven", 12: "twelve", 13: "thirteen", 14: "fourteen",
+            15: "fifteen", 16: "sixteen", 17: "seventeen", 18: "eighteen",
+            19: "nineteen", 20: "twenty", 30: "thirty", 40: "forty",
+            50: "fifty", 60: "sixty", 70: "seventy", 80: "eighty", 90: "ninety"
+        ]
+        if let word = small[n] { return word }
+        if n < 100 {
+            let tens = (n / 10) * 10
+            let ones = n % 10
+            if let tensWord = small[tens], let onesWord = small[ones] {
+                return "\(tensWord)-\(onesWord)"
             }
         }
-        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            Button(role: .destructive) {
-                statisticsManager.removePlayer(player)
-            } label: {
-                Label("Delete", systemImage: "trash")
+        return "\(n)"
+    }
+
+    private var deleteDialogTitle: String {
+        if pendingDeleteIDs.count <= 1 {
+            return "Delete Entry?"
+        } else {
+            let countWord = numberWord(for: pendingDeleteIDs.count)
+            return "Delete \(countWord) entries?"
+        }
+    }
+
+    private var deleteDialogMessage: String {
+        if pendingDeleteIDs.count <= 1 {
+            return "You are about to delete this entry. Are you sure?"
+        } else {
+            let countWord = numberWord(for: pendingDeleteIDs.count)
+            return "You are about to delete \(countWord) entries. Are you sure?"
+        }
+    }
+
+    private func performPendingDelete() {
+        let ids = pendingDeleteIDs
+        pendingDeleteIDs.removeAll()
+        for id in ids {
+            if let p = statisticsManager.players.first(where: { $0.id == id }) {
+                statisticsManager.removePlayer(p)
+            }
+            selection.remove(id)
+        }
+        if let editingID = editingPlayerID, ids.contains(editingID) {
+            withAnimation(expandAnimation) {
+                collapseInlineEditor()
             }
         }
     }
 
     private func deleteSelection() {
-        let ids = selection
-        selection.removeAll()
-        for id in ids {
-            if let p = statisticsManager.players.first(where: { $0.id == id }) {
-                statisticsManager.removePlayer(p)
-            }
-        }
+        requestDelete(ids: Array(selection))
     }
 
     private func modeTitle(_ mode: SortMode) -> String {
@@ -401,21 +544,21 @@ struct PlayersView: View {
     }
 }
 
-// MARK: - Single-line compact Player Row with aligned columns
+// MARK: - Single-line compact Player Row with aligned columns (system look)
 
 private struct PlayerRowView: View {
     let player: Player
     var onEdit: () -> Void
     var onDelete: () -> Void
 
-    // Fixed widths to align columns across rows (tweak as needed)
+    // Tighten the layout a bit to feel more native in a list
     private let nameColumnMinWidth: CGFloat = 220
     private let nameColumnMaxWidth: CGFloat = 380
     private let modeColumnWidth: CGFloat = 28
-    private let timeColumnWidth: CGFloat = 86
+    private let entryDateColumnWidth: CGFloat = 180
+    private let timeColumnWidth: CGFloat = 110
     private let incorrectColumnWidth: CGFloat = 64
     private let correctColumnWidth: CGFloat = 64
-    private let editColumnWidth: CGFloat = 28
 
     private var correctCount: Int { player.correctAnswers.count }
     private var incorrectCount: Int { player.incorrectAnswers.count }
@@ -434,48 +577,96 @@ private struct PlayerRowView: View {
         }
     }
 
+    private static let dayFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "EEE d MMM"
+        return f
+    }()
+    private static let timeFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateStyle = .none
+        f.timeStyle = .short
+        return f
+    }()
+
+    private var entryDateText: String? {
+        guard let date = player.lastPlayedAt else { return nil }
+        let cal = Calendar.current
+        if cal.isDateInToday(date) {
+            let t = PlayerRowView.timeFormatter.string(from: date)
+            return "Today, \(t)"
+        } else {
+            let d = PlayerRowView.dayFormatter.string(from: date)
+            let t = PlayerRowView.timeFormatter.string(from: date)
+            return "\(d), \(t)"
+        }
+    }
+
     var body: some View {
-        HStack(spacing: 12) {
-            // Name column (explicit .primary to avoid selection color changes)
+        HStack(spacing: 10) {
             Text("\(player.firstName) \(player.lastName)")
-                .font(.headline)
+                .font(.body.weight(.semibold))
                 .foregroundColor(.primary)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(minWidth: nameColumnMinWidth, maxWidth: nameColumnMaxWidth, alignment: .leading)
 
-            // Mode icon column (fixed width to keep alignment)
             Group {
                 if let icon = modeIconName {
                     Image(systemName: icon)
-                        .foregroundColor(.accentColor)
+                        .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .center)
+                        .accessibilityLabel(Text(player.lastMode ?? ""))
                 } else {
                     Color.clear.frame(maxWidth: .infinity, alignment: .center)
                 }
             }
             .frame(width: modeColumnWidth, alignment: .center)
 
-            // Time column (fixed width)
+            Group {
+                if let entry = entryDateText {
+                    HStack(spacing: 6) {
+                        Image(systemName: "calendar")
+                            .foregroundColor(.secondary)
+                        Text(entry)
+                            .foregroundStyle(.secondary)
+                            .font(.subheadline)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    Color.clear.frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .frame(width: entryDateColumnWidth, alignment: .leading)
+
             Group {
                 if let t = timeText {
-                    HStack(spacing: 4) {
-                        Image(systemName: "timer")
+                    HStack(spacing: 6) {
+                        Image(systemName: "stopwatch")
                             .foregroundColor(.secondary)
                         Text(t)
-                            .foregroundColor(.secondary)
+                            .foregroundStyle(.secondary)
                             .font(.subheadline)
                     }
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
-                    // keep alignment
-                    Color.clear.frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 6) {
+                        Image(systemName: "stopwatch.slash")
+                            .foregroundColor(.secondary)
+                        Text("Untimed")
+                            .foregroundStyle(.secondary)
+                            .font(.subheadline)
+                            .accessibilityLabel("Untimed game")
+                    }
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             .frame(width: timeColumnWidth, alignment: .leading)
 
-            // Incorrect column (cross + number; grey when zero) — appears before correct
             Group {
                 HStack(spacing: 6) {
                     Image(systemName: "xmark.circle.fill")
@@ -490,7 +681,6 @@ private struct PlayerRowView: View {
             }
             .frame(width: incorrectColumnWidth, alignment: .leading)
 
-            // Correct column (tick + number; grey when zero)
             Group {
                 HStack(spacing: 6) {
                     Image(systemName: "checkmark.circle.fill")
@@ -505,31 +695,15 @@ private struct PlayerRowView: View {
             }
             .frame(width: correctColumnWidth, alignment: .leading)
 
-            Spacer(minLength: 6)
-
-            // Edit column (does not change color on selection)
-            Button(action: onEdit) {
-                Image(systemName: "pencil")
-                    .font(.body)
-                    .foregroundColor(.primary)
-            }
-            .buttonStyle(.plain)
-            .frame(width: editColumnWidth, alignment: .trailing)
-            .accessibilityLabel("Edit player")
+            Spacer(minLength: 4)
         }
         .padding(.vertical, 6)
-        .padding(.horizontal, 10)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(.ultraThinMaterial)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(.white.opacity(0.06))
-        )
-        .shadow(color: .black.opacity(0.04), radius: 2, y: 1)
+        .padding(.trailing, 4)
+        // No persistent edit icon; use swipe and context menu per Apple patterns
     }
 }
+
+// MARK: - Filters/Sort/Players helper panels restored
 
 private struct SortOnlyPanel: View {
     @Binding var sortMode: PlayersView.SortMode
@@ -537,6 +711,7 @@ private struct SortOnlyPanel: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Sort")
                 .font(.headline)
+                .foregroundColor(.primary)
             Picker("Sort by", selection: $sortMode) {
                 Text("Most Recent").tag(PlayersView.SortMode.mostRecent)
                 Text("Oldest").tag(PlayersView.SortMode.oldest)
@@ -556,6 +731,7 @@ private struct ModeOnlyPanel: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Mode")
                 .font(.headline)
+                .foregroundColor(.primary)
             Picker("Mode", selection: $modeFilter) {
                 ForEach(PlayersView.ModeFilter.allCases) { filter in
                     Text(filter.rawValue).tag(filter)
@@ -566,27 +742,24 @@ private struct ModeOnlyPanel: View {
     }
 }
 
-// PlayersPanel: presented from "All Players" chip (and the count/search button)
 private struct PlayersPanel: View {
     @Binding var sortMode: PlayersView.SortMode
     @Binding var modeFilter: PlayersView.ModeFilter
     @Binding var showDuplicatesOnly: Bool
 
     var onResetAll: () -> Void
-    var onExit: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Players")
                 .font(.headline)
+                .foregroundColor(.primary)
 
-            // Duplicate toggle
             Toggle(isOn: $showDuplicatesOnly) {
                 Label("Show duplicate names", systemImage: "rectangle.3.group.bubble.left")
             }
             .toggleStyle(.switch)
 
-            // Sorting group
             VStack(alignment: .leading, spacing: 8) {
                 Text("Sort by")
                     .font(.caption)
@@ -602,7 +775,6 @@ private struct PlayersPanel: View {
                 .pickerStyle(.segmented)
             }
 
-            // Mode group
             VStack(alignment: .leading, spacing: 8) {
                 Text("Mode")
                     .font(.caption)
@@ -615,7 +787,6 @@ private struct PlayersPanel: View {
                 .pickerStyle(.segmented)
             }
 
-            // Reset All button
             Button {
                 onResetAll()
             } label: {
@@ -623,17 +794,6 @@ private struct PlayersPanel: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
-
-            Spacer(minLength: 6)
-
-            Button {
-                onExit()
-            } label: {
-                Label("Exit", systemImage: "chevron.down.circle")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(.accentColor)
         }
     }
 }
@@ -783,49 +943,464 @@ private struct FiltersSummaryView<ModeContent: View, SortContent: View, PlayersC
     }
 }
 
-struct PlayerEditSheet: View {
-    @State var player: Player
-    var onSave: (Player) -> Void
+// MARK: - Inline Editor
+
+private struct InlinePlayerEditor: View {
+    @EnvironmentObject var gameManager: GameManager
+    @Binding var player: Player
+    var onSave: () -> Void
     var onCancel: () -> Void
 
+    @State private var availableBoxes: [String] = []
+    @State private var correctSet: Set<String> = []
+    @State private var incorrectSet: Set<String> = []
+    @State private var playedDate: Date = Date()
+    @State private var modeSelection: String = "Party"
+    @State private var isTimed: Bool = false
+    @State private var minutes: Int = 0
+    @State private var seconds: Int = 0
+    // Remember the last non-nil time so toggling Timed back on restores it
+    @State private var lastNonNilTimeTaken: TimeInterval? = nil
+
+    private var defaultBoxes: [String] { ["Box One", "Box Two", "Box Three", "Box Four"] }
+    private var initialBoxUniverse: [String] {
+        let fromGame = gameManager.scentBoxes.map { $0.label }.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        let union = Set(player.correctAnswers + player.incorrectAnswers)
+        let history = Array(union).sorted()
+        let base = fromGame.isEmpty ? defaultBoxes : fromGame
+        var linked = LinkedHashSet(base + history + defaultBoxes)
+        return linked.elements
+    }
+    private var derivedScore: Int { correctSet.count }
+
+    private var orderedBoxLabels: [String] {
+        let setupOrder = gameManager.scentBoxes.map { $0.label }
+        let extras = availableBoxes.filter { !setupOrder.contains($0) }
+        return setupOrder + extras
+    }
+
+    private func snapshotValue(for label: String) -> String? {
+        player.lastBoxSnapshot?[label]
+    }
+    private func pickedValue(for label: String) -> String? {
+        player.lastPickedRides?[label]
+    }
+
+    enum BoxStatus: Int, CaseIterable, Identifiable {
+        case neutral = 0, correct, incorrect
+        var id: Int { rawValue }
+    }
+    private func status(for label: String) -> BoxStatus {
+        if correctSet.contains(label) { return .correct }
+        if incorrectSet.contains(label) { return .incorrect }
+        return .neutral
+    }
+    private func setStatus(_ s: BoxStatus, for label: String) {
+        switch s {
+        case .neutral:
+            correctSet.remove(label); incorrectSet.remove(label)
+        case .correct:
+            correctSet.insert(label); incorrectSet.remove(label)
+        case .incorrect:
+            incorrectSet.insert(label); correctSet.remove(label)
+        }
+    }
+
+    private var headerSubtitle: String {
+        let timeText: String = {
+            if !isTimed { return "Untimed" }
+            let total = minutes * 60 + seconds
+            let mm = total / 60
+            let ss = total % 60
+            return String(format: "%d:%02d", mm, ss)
+        }()
+        return "\(modeSelection) • \(timeText)"
+    }
+
     var body: some View {
-        NavigationStack {
-            Form {
-                Section(header: Text("Player Info")) {
-                    TextField("First Name", text: $player.firstName)
-                    TextField("Last Name", text: $player.lastName)
+        VStack(spacing: 10) {
+            // Header
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(player.firstName) \(player.lastName)")
+                        .font(.headline)
+                        .foregroundColor(.primary)
+                    Text(headerSubtitle)
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
                 }
-                Section(header: Text("Score & Time")) {
-                    // Score is stored; visual score is derived from correct count in the list
-                    Stepper(value: $player.score, in: 0...1000) {
-                        Text("Score: \(player.score)")
-                    }
-                    TextField("Time Taken (seconds)", value: $player.timeTaken, format: .number)
-                        .keyboardType(.decimalPad)
-                }
-                Section(header: Text("Correct Answers (comma separated))")) {
-                    TextField("Correct Answers", text: Binding(
-                        get: { player.correctAnswers.joined(separator: ", ") },
-                        set: { player.correctAnswers = $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } }
-                    ))
-                }
-                Section(header: Text("Incorrect Answers (comma separated)")) {
-                    TextField("Incorrect Answers", text: Binding(
-                        get: { player.incorrectAnswers.joined(separator: ", ") },
-                        set: { player.incorrectAnswers = $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } }
-                    ))
+                Spacer()
+                HStack(spacing: 8) {
+                    Button("Cancel") { onCancel() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+
+                    Button("Save") { applyEditsAndSave() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(player.firstName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                                  player.lastName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-            .navigationTitle("Edit Player")
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { onSave(player) }
-                        .disabled(player.firstName.isEmpty || player.lastName.isEmpty)
+            .padding(.horizontal, 4)
+            .padding(.top, 4)
+
+            // Section: Player
+            sectionCard(title: "Player") {
+                VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("First Name").font(.subheadline.weight(.semibold)).foregroundColor(.secondary)
+                        TextField("First Name", text: $player.firstName)
+                            .textFieldStyle(.roundedBorder)
+                            .textInputAutocapitalization(.words)
+                            .autocorrectionDisabled()
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Last Name").font(.subheadline.weight(.semibold)).foregroundColor(.secondary)
+                        TextField("Last Name", text: $player.lastName)
+                            .textFieldStyle(.roundedBorder)
+                            .textInputAutocapitalization(.words)
+                            .autocorrectionDisabled()
+                    }
                 }
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { onCancel() }
+            }
+
+            // Section: Mode & Date
+            sectionCard(title: "Mode & Date") {
+                VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Mode").font(.subheadline.weight(.semibold)).foregroundColor(.secondary)
+                        Picker("", selection: $modeSelection) {
+                            Text("Party").tag("Party")
+                            Text("Stage").tag("Stage")
+                        }
+                        .pickerStyle(.segmented)
+                    }
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Played Date").font(.subheadline.weight(.semibold)).foregroundColor(.secondary)
+                        DatePicker("", selection: $playedDate, displayedComponents: [.date, .hourAndMinute])
+                            .datePickerStyle(.compact)
+                            .labelsHidden()
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
+            }
+
+            // Section: Timer
+            sectionCard(title: "Timer") {
+                VStack(alignment: .leading, spacing: 10) {
+                    Toggle("Timed", isOn: $isTimed)
+                        .onChange(of: isTimed) { _, newValue in
+                            if newValue {
+                                // Restore previous non-nil time if available, otherwise fall back to Options (or 60)
+                                if let prev = lastNonNilTimeTaken, prev > 0 {
+                                    let total = Int(prev)
+                                    minutes = max(0, total / 60)
+                                    seconds = max(0, total % 60)
+                                    player.timeTaken = prev
+                                } else {
+                                    let fallback = Int(gameManager.timerDuration)
+                                    let defaultSeconds = (fallback > 0) ? fallback : 60
+                                    minutes = defaultSeconds / 60
+                                    seconds = defaultSeconds % 60
+                                    player.timeTaken = Double(defaultSeconds)
+                                    lastNonNilTimeTaken = player.timeTaken
+                                }
+                            } else {
+                                // Preserve current time as the "last known" time, then clear
+                                if let current = player.timeTaken, current > 0 {
+                                    lastNonNilTimeTaken = current
+                                }
+                                player.timeTaken = nil
+                            }
+                        }
+
+                    if isTimed {
+                        HStack {
+                            Picker("Minutes", selection: $minutes) {
+                                ForEach(0...59, id: \.self) { m in
+                                    Text("\(m) min").tag(m)
+                                }
+                            }
+                            .pickerStyle(.wheel)
+                            .frame(maxWidth: 120, maxHeight: 110)
+                            .clipped()
+
+                            Picker("Seconds", selection: $seconds) {
+                                ForEach(0...59, id: \.self) { s in
+                                    Text("\(s) sec").tag(s)
+                                }
+                            }
+                            .pickerStyle(.wheel)
+                            .frame(maxWidth: 120, maxHeight: 110)
+                            .clipped()
+
+                            Spacer()
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .onChange(of: minutes) { _, _ in syncTimeTakenFromWheels() }
+                        .onChange(of: seconds) { _, _ in syncTimeTakenFromWheels() }
+                    } else {
+                        Text("Untimed")
+                            .foregroundColor(.secondary)
+                    }
+                }
+            }
+
+            // Section: Score
+            sectionCard(title: "Score") {
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.circle.fill").foregroundColor(.green)
+                    Text("\(derivedScore)")
+                        .font(.system(size: 24, weight: .bold, design: .rounded))
+                        .foregroundColor(.primary)
+                    Text("correct")
+                        .foregroundColor(.secondary)
+                    Spacer()
+                }
+                .padding(.vertical, 2)
+                Text("Score is derived from the count of Correct boxes.")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            // Section: Boxes Result
+            sectionCard(title: "Boxes Result") {
+                let leftLabelWidth: CGFloat = 120
+                let statusWidth: CGFloat = 60
+                let colSpacing: CGFloat = 8
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: colSpacing) {
+                        Text("Box")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(.secondary)
+                            .frame(width: leftLabelWidth, alignment: .leading)
+
+                        HStack(spacing: colSpacing) {
+                            Text("Correct")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundColor(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Text("Selected")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundColor(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                        Text("Status")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(.secondary)
+                            .frame(width: statusWidth, alignment: .center)
+                    }
+                    .padding(.vertical, 2)
+
+                    Divider().opacity(0.2)
+
+                    VStack(spacing: 6) {
+                        ForEach(orderedBoxLabels, id: \.self) { label in
+                            let correctText = snapshotValue(for: label) ?? "(Unknown)"
+                            let pickedText = pickedValue(for: label) ?? "(Unknown)"
+
+                            HStack(spacing: colSpacing) {
+                                Text(label)
+                                    .font(.body.weight(.semibold))
+                                    .foregroundColor(.primary)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                    .frame(width: leftLabelWidth, alignment: .leading)
+
+                                HStack(spacing: colSpacing) {
+                                    Text(correctText)
+                                        .foregroundColor(.secondary)
+                                        .lineLimit(1)
+                                        .truncationMode(.tail)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                                    Text(pickedText)
+                                        .foregroundColor(.secondary)
+                                        .lineLimit(1)
+                                        .truncationMode(.tail)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+
+                                StatusIconControl(
+                                    status: status(for: label),
+                                    setStatus: { setStatus($0, for: label) }
+                                )
+                                .frame(width: statusWidth, alignment: .center)
+                            }
+                            .padding(.vertical, 6)
+                            .padding(.horizontal, 8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(Color(.secondarySystemBackground))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .stroke(.white.opacity(0.06))
+                            )
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            // Bottom action row (Cancel + Save) — compact sizing
+            HStack(spacing: 8) {
+                Spacer()
+                Button("Cancel") { onCancel() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+
+                Button("Save") { applyEditsAndSave() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(player.firstName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                              player.lastName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            .padding(.top, 2)
+        }
+        .padding(.vertical, 8)
+        .padding(.horizontal, 8)
+        .background(Color.clear) // keep editor visually integrated with the list
+        .onAppear {
+            correctSet = Set(player.correctAnswers)
+            incorrectSet = Set(player.incorrectAnswers).subtracting(correctSet)
+            availableBoxes = initialBoxUniverse
+
+            if let m = player.lastMode, !m.isEmpty {
+                modeSelection = (m.lowercased() == "stage") ? "Stage" : "Party"
+            } else {
+                modeSelection = "Party"
+            }
+
+            playedDate = player.lastPlayedAt ?? Date()
+
+            // Initialize timing state
+            lastNonNilTimeTaken = player.timeTaken
+            if let t = player.timeTaken, t > 0 {
+                isTimed = true
+                let total = Int(t)
+                minutes = total / 60
+                seconds = total % 60
+            } else {
+                isTimed = false
+                minutes = 0
+                seconds = 0
             }
         }
+    }
+
+    private func sectionCard<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 8) {
+                content()
+            }
+        } label: {
+            Text(title)
+                .font(.headline)
+        }
+        .groupBoxStyle(.automatic)
+    }
+
+    private func syncTimeTakenFromWheels() {
+        let total = minutes * 60 + seconds
+        if isTimed {
+            let clamped = Double(max(0, total))
+            player.timeTaken = clamped
+            lastNonNilTimeTaken = clamped
+        }
+    }
+
+    private func applyEditsAndSave() {
+        player.correctAnswers = Array(correctSet).sorted()
+        player.incorrectAnswers = Array(incorrectSet).sorted()
+        player.score = derivedScore
+        player.lastMode = modeSelection
+        player.lastPlayedAt = playedDate
+        if isTimed {
+            let total = minutes * 60 + seconds
+            let clamped = Double(max(0, total))
+            player.timeTaken = clamped
+            lastNonNilTimeTaken = clamped
+        } else {
+            player.timeTaken = nil
+        }
+        onSave()
+    }
+}
+
+// Simple stable-order set wrapper to keep insertion order for our chip universe
+private struct LinkedHashSet<Element: Hashable> {
+    private var order: [Element] = []
+    private var set: Set<Element> = []
+    init(_ elements: [Element] = []) {
+        for e in elements {
+            insert(e)
+        }
+    }
+    mutating func insert(_ element: Element) {
+        if !set.contains(element) {
+            set.insert(element)
+            order.append(element)
+        }
+    }
+    var elements: [Element] { order }
+}
+
+// MARK: - StatusIconControl (colors are greyed out unless selected)
+
+private struct StatusIconControl: View {
+    let status: InlinePlayerEditor.BoxStatus
+    let setStatus: (InlinePlayerEditor.BoxStatus) -> Void
+
+    private func iconColor(for button: InlinePlayerEditor.BoxStatus, isSelected: Bool) -> Color {
+        if !isSelected { return .secondary } // greyed out when not selected
+        switch button {
+        case .correct: return .green
+        case .incorrect: return .red
+        case .neutral: return .primary // neutral selected: primary (still readable)
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            // Correct
+            Button {
+                setStatus(.correct)
+            } label: {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundColor(iconColor(for: .correct, isSelected: status == .correct))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Mark as correct")
+
+            // Neutral
+            Button {
+                setStatus(.neutral)
+            } label: {
+                Image(systemName: "circle")
+                    .foregroundColor(iconColor(for: .neutral, isSelected: status == .neutral))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Mark as neutral")
+
+            // Incorrect
+            Button {
+                setStatus(.incorrect)
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .foregroundColor(iconColor(for: .incorrect, isSelected: status == .incorrect))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Mark as incorrect")
+        }
+        .font(.system(size: 18, weight: .semibold))
     }
 }
